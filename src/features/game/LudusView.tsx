@@ -27,7 +27,7 @@ import { SearchField } from '@/components/SearchField';
 import { Sheet } from '@/components/Sheet';
 import { LAURELS, LUDUS, WAR } from '@/lib/game/config';
 import { formatMinutes } from '@/lib/game/hours';
-import { currentLevel, timeLeftText } from '@/lib/game/fortress';
+import { currentLevel, fortressLevel, fortressStage, timeLeftText } from '@/lib/game/fortress';
 import { formatKg } from '@/lib/formulas';
 import { useData } from '@/stores/data';
 import { confirm, toast } from '@/stores/ui';
@@ -47,7 +47,7 @@ import {
   type LudusListing,
   type War,
 } from './api';
-import { FortressView } from './FortressView';
+import { FortressView, GroundEntry } from './FortressView';
 import { GloriaRules, GloriaStats, LudusBadges, LudusRanking, WarHistory } from './GloriaViews';
 
 export function ludusLink(code: string): string {
@@ -209,6 +209,14 @@ function MyLudus({ ludus }: { ludus: Ludus }) {
         </Text>
       </GlassCard>
 
+      {/* the training ground right under the ludus, not three screens down (critique 2026-11-27) */}
+      <GroundEntry
+        kind="ludus"
+        id={ludus.id}
+        title={ludus.name}
+        stage={fortressStage(fortressLevel(ludus.buildings))}
+      />
+
       <SectionHeader
         title="War"
         right={
@@ -298,6 +306,7 @@ function MyLudus({ ludus }: { ludus: Ludus }) {
         kind="ludus"
         id={ludus.id}
         title={ludus.name}
+        entry={false}
         extra={temple ? <HallOfRecords ludusId={ludus.id} /> : undefined}
       />
 

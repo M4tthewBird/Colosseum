@@ -23,7 +23,7 @@ import { useActiveProgram, useFinishedSessions } from '@/features/training/hooks
 import { colors, tabular, type } from '@/theme/tokens';
 import { useWallet } from './api';
 import { useGladiator } from './cityApi';
-import { AttributesCard, CellView, RankLadder } from './GameViews';
+import { AttributesCard, RankLadder } from './GameViews';
 import { useMyAttributes, useMyGame } from './hooks';
 
 export function GladiatorView() {
@@ -46,6 +46,7 @@ export function GladiatorView() {
   return (
     <View style={{ gap: 14 }}>
       <ArtStage
+        paper={CAN_DRESS}
         overlay={
           <View style={styles.chips}>
             <View style={styles.level}>
@@ -124,9 +125,6 @@ export function GladiatorView() {
         A rank never drops.
       </Text>
 
-      <SectionHeader title="Your cell" />
-      <CellView level={game.level} />
-
       <GlassCard radius={22} style={{ gap: 6, padding: 16 }}>
         <Text style={type.bodyStrong}>Earned only by training</Text>
         <Text style={type.caption}>
@@ -142,12 +140,14 @@ export function GladiatorView() {
 const styles = StyleSheet.create({
   chips: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   level: {
-    backgroundColor: colors.text,
+    backgroundColor: 'rgba(255,255,255,0.9)',
+    borderWidth: 0.5,
+    borderColor: colors.separator,
     borderRadius: 999,
     paddingHorizontal: 10,
     paddingVertical: 4,
   },
-  levelText: { color: colors.white, fontSize: 13, fontWeight: '700' },
+  levelText: { color: colors.text, fontSize: 13, fontWeight: '700' },
   streak: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   rankLine: {
     flexDirection: 'row',

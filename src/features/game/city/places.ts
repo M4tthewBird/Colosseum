@@ -173,11 +173,12 @@ export const PIECE: Record<string, CityPiece> = Object.fromEntries(PIECES.map((p
 export const levelsOf = (id: string): CityPiece[] =>
   PIECE[id]?.family ? PIECES.filter((p) => p.family === PIECE[id].family) : [PIECE[id]];
 
-/** The palette: the first level of each family, and every piece without one. */
+/**
+ * The city editor's palette: the first level of each family, and every piece without one.
+ * Machines are not here: they stand on the training grounds (lib/game/grounds.ts).
+ */
 export const PALETTE: CityPiece[] = PIECES.filter(
-  (p) =>
-    (p.group === 'building' || p.group === 'machine' || p.group === 'decor') &&
-    levelsOf(p.id)[0] === p,
+  (p) => (p.group === 'building' || p.group === 'decor') && levelsOf(p.id)[0] === p,
 );
 
 export const sizeOf = (id: string): number => CITY_PIECES[id]?.size ?? 1;

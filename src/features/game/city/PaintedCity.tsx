@@ -8,7 +8,7 @@
  */
 import { Image } from 'expo-image';
 import { router, useIsFocused } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   Animated,
   Easing,
@@ -39,6 +39,7 @@ import { FillButton, IconButton } from '@/components/Buttons';
 import { ChevronRight, Hammer, Maximize2, Minus, Plus, X } from '@/components/icons';
 import { space } from '@/theme/tokens';
 import { useReducedMotion } from '@/theme/motion';
+import { TourTarget } from '@/features/onboarding/TourTarget';
 import {
   drawOrder,
   edgeOfCity,
@@ -62,7 +63,29 @@ import { DenariiPill } from '../CityViews';
 import { chooseGame, useGameOn } from '../gameMode';
 import { useGearProgress, useMyGame } from '../hooks';
 import { startingCity, useCityLayout } from './layout';
-import { CITY_PAVING, CITY_PIECES, CITY_RATIO, CITY_TILE } from './pieces';
+import {
+  card,
+  diamond,
+  display,
+  earthLeftColor,
+  earthRightColor,
+  fitsGreen,
+  fitsInk,
+  gridPoint,
+  groundBox,
+  groundPaths,
+  ink,
+  inkMuted,
+  K,
+  line,
+  paper,
+  paperDeep,
+  red,
+  TH,
+  THICK,
+  TW,
+} from './paintedTheme';
+import { CITY_PAVING, CITY_PIECES, CITY_RATIO } from './pieces';
 import {
   EFFECTS,
   GROWS,
@@ -76,36 +99,12 @@ import {
   type Place,
 } from './places';
 
-// The painted world's own palette (docs/PAINTED-UI.md §4), used only here.
-const paper = '#F2EBDB';
-const paperDeep = '#E8DEC8';
-const ink = '#2B2118';
-const inkMuted = '#6B5C48';
-const card = 'rgba(255,251,243,0.94)';
-const line = 'rgba(59,47,34,0.14)';
-const red = '#B91C1C';
-const display = 'Cinzel_700Bold';
-
-/** Screen px per picture px at zoom 1: a tile is 128 px wide. */
-const K = 0.4;
-const TW = CITY_TILE * K;
-const TH = TW / CITY_RATIO;
-const THICK = 12;
 const PAVE = 512;
 const BUILD_MS = 1300;
 /** On the web the panned map gets its own compositor layer, so dragging it repaints nothing. */
 const WEB_LAYER = Platform.OS === 'web' ? ({ willChange: 'transform' } as object) : null;
 
 type Mode = 'view' | 'build';
-
-const gridPoint = (i: number, j: number, z: number): [number, number] => [
-  (((i - j) * TW) / 2) * z,
-  (((i + j) * TH) / 2) * z,
-];
-const diamond = (i: number, j: number, n: number, z: number) =>
-  [gridPoint(i, j, z), gridPoint(i + n, j, z), gridPoint(i + n, j + n, z), gridPoint(i, j + n, z)]
-    .map((p) => p.join(','))
-    .join(' ');
 
 /** Where a piece's picture goes: a little in from its plot, so the street shows around it. */
 function spriteBox(p: { i: number; j: number; id: string }, picture: string, z: number) {
@@ -259,6 +258,8 @@ export function PaintedCity() {
   const [tab, setTab] = useState<CityGroup>('building');
   const [box, setBox] = useState({ w: 0, h: 0 });
   const [fitted, setFitted] = useState(false);
+  /** The bottom panel's height: the zoom buttons sit above it, whatever it shows. */
+  const [panelH, setPanelH] = useState(140);
   const [z, setZ] = useState(1);
   const [map] = useState(createMapControl);
   const rootRef = useRef<View>(null);
@@ -283,9 +284,11 @@ export function PaintedCity() {
   };
   const onLayout = (e: LayoutChangeEvent) => {
     const { width, height } = e.nativeEvent.layout;
+    // a new size (rotation, a resized window) fits the city again
+    const changed = Math.abs(width - box.w) > 40 || Math.abs(height - box.h) > 40;
     setBox({ w: width, h: height });
     rootRef.current?.measureInWindow((x, y) => map.setOrigin(x, y));
-    if (!fitted && width && height) {
+    if ((!fitted || changed) && width && height) {
       setFitted(true);
       fit(city, width, height);
     }
@@ -412,38 +415,11 @@ export function PaintedCity() {
     for (let a = 0; a < n; a++)
       for (let b = 0; b < n; b++) groundKeys.push(`${ghost.i + a},${ghost.j + b}`);
   }
-  const corners = groundKeys.flatMap((k) => {
-    const [i, j] = parseTile(k);
-    return [
-      gridPoint(i, j, z),
-      gridPoint(i + 1, j, z),
-      gridPoint(i + 1, j + 1, z),
-      gridPoint(i, j + 1, z),
-    ];
-  });
-  const gx = Math.min(0, ...corners.map((c) => c[0])) - 4;
-  const gy = Math.min(0, ...corners.map((c) => c[1])) - 4;
-  const gw = Math.max(1, ...corners.map((c) => c[0])) - gx + 4;
-  const gh = Math.max(1, ...corners.map((c) => c[1])) - gy + THICK + 4;
+  const { x: gx, y: gy, w: gw, h: gh } = groundBox(groundKeys, z);
   const sel = city.find((p) => p.key === chosen) ?? null;
 
-  // the ground as single paths: every tile's diamond, and the earth under the outer front edges
-  const pt = (p: [number, number]) => `${p[0].toFixed(1)},${p[1].toFixed(1)}`;
-  let groundPath = '';
-  let earthLeft = '';
-  let earthRight = '';
-  for (const k of tiles.keys()) {
-    const [i, j] = parseTile(k);
-    const T = gridPoint(i, j, z);
-    const L = gridPoint(i, j + 1, z);
-    const B = gridPoint(i + 1, j + 1, z);
-    const R = gridPoint(i + 1, j, z);
-    groundPath += `M${pt(T)}L${pt(R)}L${pt(B)}L${pt(L)}Z`;
-    if (!tiles.has(`${i},${j + 1}`))
-      earthLeft += `M${pt(L)}L${pt(B)}L${pt([B[0], B[1] + THICK])}L${pt([L[0], L[1] + THICK])}Z`;
-    if (!tiles.has(`${i + 1},${j}`))
-      earthRight += `M${pt(B)}L${pt(R)}L${pt([R[0], R[1] + THICK])}L${pt([B[0], B[1] + THICK])}Z`;
-  }
+  // the ground as single paths (paintedTheme): every tile's diamond, the earth under the front
+  const { ground: groundPath, earthLeft, earthRight } = groundPaths(tiles, z);
   const pave = (TW * z) / 2 / PAVE;
 
   // the places with a pin, back to front by where they stand, the chosen one on top
@@ -505,8 +481,8 @@ export function PaintedCity() {
             </Defs>
             <G transform={`translate(${-gx} ${-gy})`}>
               {/* the earth sides and the paving, each one shape: cheap to paint while panning */}
-              <Path d={earthLeft} fill="#7A5A3A" />
-              <Path d={earthRight} fill="#5E4329" />
+              <Path d={earthLeft} fill={earthLeftColor} />
+              <Path d={earthRight} fill={earthRightColor} />
               <Path d={groundPath} fill="#B9AE9B" stroke="#B9AE9B" strokeWidth={0.8} />
               {CITY_PAVING ? <Path d={groundPath} fill="url(#pave)" /> : null}
               {[...edge].map((k) => {
@@ -534,10 +510,11 @@ export function PaintedCity() {
               {placing && ghost ? (
                 <Polygon
                   points={diamond(ghost.i, ghost.j, sizeOf(placing.id), z)}
-                  fill={ghost.ok ? '#34C759' : '#FF3B30'}
-                  fillOpacity={0.35}
-                  stroke={ghost.ok ? '#1E7B34' : red}
-                  strokeWidth={2.5}
+                  fill={ghost.ok ? fitsGreen : red}
+                  fillOpacity={0.3}
+                  stroke={ghost.ok ? fitsInk : red}
+                  strokeWidth={3}
+                  strokeDasharray={ghost.ok ? undefined : '6 4'}
                 />
               ) : null}
             </G>
@@ -617,7 +594,15 @@ export function PaintedCity() {
       <View style={[styles.topRight, { top: insets.top + 12 }]}>
         <DenariiPill />
       </View>
-      <View style={[styles.zoom, { bottom: panelBottom + 168 }]}>
+      <View
+        style={[
+          styles.zoom,
+          {
+            // above the panel; on a short (landscape) screen as high as it fits
+            bottom: Math.min(panelBottom + panelH + 12, Math.max(panelBottom, box.h - 160)),
+          },
+        ]}
+      >
         <IconButton
           icon={Plus}
           size={40}
@@ -639,82 +624,84 @@ export function PaintedCity() {
       </View>
 
       {/* bottom: the chosen place, or the builder */}
-      <View style={[styles.panel, { bottom: panelBottom }]}>
-        {!gameOn ? (
-          <View style={styles.row}>
-            <Text style={[styles.text, { flex: 1 }]}>
-              The game is off. Your workouts still count in the background.
-            </Text>
-            <FillButton label="Turn it on" size="sm" onPress={() => chooseGame('on')} />
-          </View>
-        ) : mode === 'view' ? (
-          <ViewSheet
-            narrow={!wide}
-            piece={sel}
-            picture={sel ? pictureOf(sel.id) : null}
-            statuses={statuses}
-            onEnter={enterPlace}
-            onEdit={() => {
-              setMode('build');
-              setSelected(null);
-            }}
-          />
-        ) : sel ? (
-          <BuildActions
-            piece={sel}
-            busy={building[sel.key] != null}
-            isRoot={sel.key === root?.key}
-            onUpgrade={() => {
-              const levels = levelsOf(sel.id);
-              const next = levels[levels.findIndex((l) => l.id === sel.id) + 1];
-              if (next)
-                build(
-                  sel.key,
-                  city.map((p) => (p.key === sel.key ? { ...p, id: next.id } : p)),
-                );
-            }}
-            onMove={() => {
-              if (!staysWhole(city, sizeOf, root.key, sel.key))
-                return toast(
-                  'It holds part of the city together. Move the buildings behind it first.',
-                );
-              setPlacing({ id: sel.id, moving: sel.key });
-              setSelected(null);
-            }}
-            onRemove={() => {
-              if (!staysWhole(city, sizeOf, root.key, sel.key))
-                return toast(
-                  'It holds part of the city together. Remove the buildings behind it first.',
-                );
-              setCity(city.filter((p) => p.key !== sel.key));
-              setSelected(null);
-            }}
-            onClose={() => setSelected(null)}
-          />
-        ) : (
-          <Palette
-            tab={tab}
-            onTab={setTab}
-            picking={placing && !placing.moving ? placing.id : null}
-            onPick={(id) => {
-              setGhost(null);
-              setPlacing(placing?.id === id && !placing.moving ? null : { id });
-            }}
-            onDone={() => {
-              setMode('view');
-              setPlacing(null);
-              setGhost(null);
-              setSelected(root?.key ?? null);
-            }}
-            onReset={() => {
-              setCity(startingCity());
-              setPlacing(null);
-              setGhost(null);
-              fit(startingCity());
-            }}
-          />
-        )}
-      </View>
+      <TourTarget id="city-places" style={[styles.panel, { bottom: panelBottom }]}>
+        <View onLayout={(e) => setPanelH(e.nativeEvent.layout.height + 28)}>
+          {!gameOn ? (
+            <View style={styles.row}>
+              <Text style={[styles.text, { flex: 1 }]}>
+                The game is off. Your workouts still count in the background.
+              </Text>
+              <FillButton label="Turn it on" size="sm" onPress={() => chooseGame('on')} />
+            </View>
+          ) : mode === 'view' ? (
+            <ViewSheet
+              narrow={!wide}
+              piece={sel}
+              picture={sel ? pictureOf(sel.id) : null}
+              statuses={statuses}
+              onEnter={enterPlace}
+              onEdit={() => {
+                setMode('build');
+                setSelected(null);
+              }}
+            />
+          ) : sel ? (
+            <BuildActions
+              piece={sel}
+              busy={building[sel.key] != null}
+              isRoot={sel.key === root?.key}
+              onUpgrade={() => {
+                const levels = levelsOf(sel.id);
+                const next = levels[levels.findIndex((l) => l.id === sel.id) + 1];
+                if (next)
+                  build(
+                    sel.key,
+                    city.map((p) => (p.key === sel.key ? { ...p, id: next.id } : p)),
+                  );
+              }}
+              onMove={() => {
+                if (!staysWhole(city, sizeOf, root.key, sel.key))
+                  return toast(
+                    'It holds part of the city together. Move the buildings behind it first.',
+                  );
+                setPlacing({ id: sel.id, moving: sel.key });
+                setSelected(null);
+              }}
+              onRemove={() => {
+                if (!staysWhole(city, sizeOf, root.key, sel.key))
+                  return toast(
+                    'It holds part of the city together. Remove the buildings behind it first.',
+                  );
+                setCity(city.filter((p) => p.key !== sel.key));
+                setSelected(null);
+              }}
+              onClose={() => setSelected(null)}
+            />
+          ) : (
+            <Palette
+              tab={tab}
+              onTab={setTab}
+              picking={placing && !placing.moving ? placing.id : null}
+              onPick={(id) => {
+                setGhost(null);
+                setPlacing(placing?.id === id && !placing.moving ? null : { id });
+              }}
+              onDone={() => {
+                setMode('view');
+                setPlacing(null);
+                setGhost(null);
+                setSelected(root?.key ?? null);
+              }}
+              onReset={() => {
+                setCity(startingCity());
+                setPlacing(null);
+                setGhost(null);
+                fit(startingCity());
+              }}
+            />
+          )}
+        </View>
+      </TourTarget>
     </View>
   );
 }
@@ -737,9 +724,13 @@ function PinDot({ pin, onPress }: { pin: Pin; onPress: (key: number) => void }) 
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${pin.title}, ${pin.status?.text ?? ''}`}
+      accessibilityLabel={
+        pin.status?.text && !pin.status.text.startsWith(pin.title)
+          ? `${pin.title}, ${pin.status.text}`
+          : (pin.status?.text ?? pin.title)
+      }
       onPress={() => onPress(pin.key)}
-      style={[styles.pin, { left: pin.x - 17, top: pin.y - 17 }]}
+      style={[styles.pin, { left: pin.x - 22, top: pin.y - 22 }]}
     >
       <View
         style={[
@@ -759,6 +750,9 @@ function PinLabel({ pin, onPress }: { pin: Pin; onPress: (key: number) => void }
   return (
     <Pressable
       accessible={false}
+      focusable={false}
+      aria-hidden
+      tabIndex={-1}
       onPress={() => onPress(pin.key)}
       style={[
         styles.pinLabel,
@@ -1067,7 +1061,7 @@ export function Drop({ on, children }: { on: boolean; children: React.ReactNode 
     Animated.timing(v, {
       toValue: 1,
       duration: 440,
-      easing: Easing.out(Easing.back(1.6)),
+      easing: Easing.out(Easing.cubic),
       useNativeDriver: Platform.OS !== 'web',
     }).start();
   }, [on, v]);
@@ -1091,15 +1085,16 @@ function BuildBar({ width }: { width: number }) {
       toValue: 1,
       duration: BUILD_MS,
       easing: Easing.linear,
-      useNativeDriver: false,
+      useNativeDriver: Platform.OS !== 'web',
     }).start();
   }, [v]);
+  // the bar grows by scaling, which the native driver runs off the JS thread
   return (
     <View style={[styles.bar, { left: width / 2 - 40 }]}>
       <Animated.View
         style={[
           styles.barFill,
-          { width: v.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }) },
+          { width: '100%', transformOrigin: 'left', transform: [{ scaleX: v }] },
         ]}
       />
     </View>
@@ -1249,10 +1244,11 @@ function WebEffect({ fx, scale }: { fx: Effect; scale: number }) {
 }
 
 function Glow({ kind, w, h }: { kind: 'glow' | 'fire'; w: number; h: number }) {
+  const gid = useSvgId(kind);
   return (
     <Svg width={w} height={h}>
       <Defs>
-        <RadialGradient id={`g${kind}`} cx="50%" cy="50%" r="50%">
+        <RadialGradient id={gid} cx="50%" cy="50%" r="50%">
           <Stop offset="0" stopColor={kind === 'glow' ? '#FFD682' : '#FFC85A'} stopOpacity={0.85} />
           <Stop
             offset="0.55"
@@ -1262,7 +1258,7 @@ function Glow({ kind, w, h }: { kind: 'glow' | 'fire'; w: number; h: number }) {
           <Stop offset="1" stopColor="#FFAA46" stopOpacity={0} />
         </RadialGradient>
       </Defs>
-      <Ellipse cx={w / 2} cy={h / 2} rx={w / 2} ry={h / 2} fill={`url(#g${kind})`} />
+      <Ellipse cx={w / 2} cy={h / 2} rx={w / 2} ry={h / 2} fill={`url(#${gid})`} />
     </Svg>
   );
 }
@@ -1270,6 +1266,7 @@ function Glow({ kind, w, h }: { kind: 'glow' | 'fire'; w: number; h: number }) {
 /** The phone apps: the same effects with the native driver, off the JavaScript thread. */
 function NativeEffect({ fx, scale }: { fx: Effect; scale: number }) {
   const [clock] = useState(() => new Animated.Value(0));
+  const gid = useSvgId(fx.kind);
   useEffect(() => {
     const loop = Animated.loop(
       Animated.timing(clock, {
@@ -1356,7 +1353,7 @@ function NativeEffect({ fx, scale }: { fx: Effect; scale: number }) {
     >
       <Svg width={w} height={h}>
         <Defs>
-          <RadialGradient id={`g${fx.kind}`} cx="50%" cy="50%" r="50%">
+          <RadialGradient id={gid} cx="50%" cy="50%" r="50%">
             <Stop
               offset="0"
               stopColor={fx.kind === 'glow' ? '#FFD682' : '#FFC85A'}
@@ -1370,22 +1367,31 @@ function NativeEffect({ fx, scale }: { fx: Effect; scale: number }) {
             <Stop offset="1" stopColor="#FFAA46" stopOpacity={0} />
           </RadialGradient>
         </Defs>
-        <Ellipse cx={w / 2} cy={h / 2} rx={w / 2} ry={h / 2} fill={`url(#g${fx.kind})`} />
+        <Ellipse cx={w / 2} cy={h / 2} rx={w / 2} ry={h / 2} fill={`url(#${gid})`} />
       </Svg>
     </Animated.View>
   );
 }
 
+/**
+ * An id of its own for each SVG gradient: on the web every <svg> shares one document, so two
+ * "soft" gradients of different colours would both paint in the first one's (audit 2026-11-27).
+ */
+function useSvgId(prefix: string): string {
+  return `${prefix}${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
+}
+
 function Soft({ color, size }: { color: string; size: number }) {
+  const gid = useSvgId('soft');
   return (
     <Svg width={size} height={size}>
       <Defs>
-        <RadialGradient id="soft" cx="50%" cy="50%" r="50%">
+        <RadialGradient id={gid} cx="50%" cy="50%" r="50%">
           <Stop offset="0" stopColor={color} stopOpacity={0.75} />
           <Stop offset="1" stopColor={color} stopOpacity={0} />
         </RadialGradient>
       </Defs>
-      <Ellipse cx={size / 2} cy={size / 2} rx={size / 2} ry={size / 2} fill="url(#soft)" />
+      <Ellipse cx={size / 2} cy={size / 2} rx={size / 2} ry={size / 2} fill={`url(#${gid})`} />
     </Svg>
   );
 }
@@ -1412,7 +1418,13 @@ const styles = StyleSheet.create({
   testingText: { fontSize: 10.5, fontWeight: '700', letterSpacing: 0.6, color: red },
   topRight: { position: 'absolute', right: 16, flexDirection: 'row', gap: 8 },
   zoom: { position: 'absolute', right: 16, gap: 8 },
-  pin: { position: 'absolute', flexDirection: 'row', alignItems: 'center', gap: 8 },
+  pin: {
+    position: 'absolute',
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   pinDot: {
     width: 34,
     height: 34,

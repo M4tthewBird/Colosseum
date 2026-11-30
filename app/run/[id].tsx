@@ -219,7 +219,13 @@ export default function LogCardio() {
       </FormGroup>
 
       <GlassCard radius={22} style={styles.pace}>
-        <Text style={[styles.paceValue, tabular]} accessibilityLabel={paceLabel(sport)}>
+        {/* the value is read with its name, and again when it changes (audit 2026-11-27) */}
+        <Text
+          style={[styles.paceValue, tabular]}
+          accessibilityLabel={`${paceLabel(sport)}: ${distanceM && durationS ? paceText(sport, distanceM, durationS) : 'enter distance and time'}`}
+          accessibilityLiveRegion="polite"
+          aria-live="polite"
+        >
           {distanceM && durationS
             ? paceText(sport, distanceM, durationS)
             : sport === 'ride'
@@ -228,7 +234,9 @@ export default function LogCardio() {
                 ? '–:–– /100 m'
                 : '–:–– /km'}
         </Text>
-        <Text style={type.small}>{paceLabel(sport)}</Text>
+        <Text style={type.small} aria-hidden importantForAccessibility="no">
+          {paceLabel(sport)}
+        </Text>
       </GlassCard>
       {h ? <FieldHint text={h.text} error={h.error} /> : null}
 

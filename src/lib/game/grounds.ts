@@ -8,7 +8,7 @@
  */
 import { GYM_COST_FACTOR } from './config';
 import { currentLevel, type Building, type BuildingId } from './fortress';
-import { fits, type Placed } from './cityGrid';
+import { edgeOfCity, fits, parseTile, type Placed } from './cityGrid';
 
 export type GroundKind = 'ludus' | 'gym' | 'home';
 
@@ -51,14 +51,21 @@ export const GROUND_ITEMS: GroundItem[] = [
     kinds: LUDUS,
   },
   // walls: sections run across a tile, / or \, and towers join them
-  { id: 'wall-1-a', name: 'Palisade /', size: 1, hours: 1, group: 'walls', kinds: LUDUS },
-  { id: 'wall-1-b', name: 'Palisade \\', size: 1, hours: 1, group: 'walls', kinds: LUDUS },
+  { id: 'wall-1-a', name: 'Timber fence', size: 1, hours: 1, group: 'walls', kinds: LUDUS },
+  { id: 'wall-1-b', name: 'Timber fence, turned', size: 1, hours: 1, group: 'walls', kinds: LUDUS },
   { id: 'wall-1-tower', name: 'Watchtower', size: 1, hours: 3, group: 'walls', kinds: LUDUS },
-  { id: 'wall-2-a', name: 'Stone wall /', size: 1, hours: 2, group: 'walls', kinds: LUDUS },
-  { id: 'wall-2-b', name: 'Stone wall \\', size: 1, hours: 2, group: 'walls', kinds: LUDUS },
+  { id: 'wall-2-a', name: 'Stone wall', size: 1, hours: 2, group: 'walls', kinds: LUDUS },
+  { id: 'wall-2-b', name: 'Stone wall, turned', size: 1, hours: 2, group: 'walls', kinds: LUDUS },
   { id: 'wall-2-tower', name: 'Stone tower', size: 1, hours: 5, group: 'walls', kinds: LUDUS },
-  { id: 'wall-3-a', name: 'Fortified wall /', size: 1, hours: 3, group: 'walls', kinds: LUDUS },
-  { id: 'wall-3-b', name: 'Fortified wall \\', size: 1, hours: 3, group: 'walls', kinds: LUDUS },
+  { id: 'wall-3-a', name: 'Fortified wall', size: 1, hours: 3, group: 'walls', kinds: LUDUS },
+  {
+    id: 'wall-3-b',
+    name: 'Fortified wall, turned',
+    size: 1,
+    hours: 3,
+    group: 'walls',
+    kinds: LUDUS,
+  },
   { id: 'wall-3-tower', name: 'Fortified tower', size: 1, hours: 8, group: 'walls', kinds: LUDUS },
   // decoration
   { id: 'tree-cypress', name: 'Cypresses', size: 1, hours: 1, group: 'decor', kinds: ALL },
@@ -192,6 +199,37 @@ export function groundFits(
   if (Math.abs(i + n - 1) > GROUND_REACH || Math.abs(j + n - 1) > GROUND_REACH) return false;
   const list = groundLayout(pieces.filter((p) => p.id !== without));
   return fits(list, (x) => groundSize(kind, x), id, i, j);
+}
+
+/**
+ * Every spot a piece can stand at now, going round the heart, so it can be placed without
+ * pointing at the map (keyboard, screen reader, one thumb): the panel steps through these.
+ */
+export function groundSpots(
+  kind: GroundKind,
+  pieces: GroundPiece[],
+  id: string,
+  without?: string,
+): { i: number; j: number }[] {
+  const n = groundSize(kind, id);
+  const size = (x: string) => groundSize(kind, x);
+  const seen = new Set<string>();
+  const out: { i: number; j: number }[] = [];
+  for (const k of edgeOfCity(groundLayout(pieces.filter((p) => p.id !== without)), size)) {
+    const [x, y] = parseTile(k);
+    for (let a = 0; a < n; a++)
+      for (let b = 0; b < n; b++) {
+        const i = x - a;
+        const j = y - b;
+        const key = `${i},${j}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        if (groundFits(kind, pieces, id, i, j, without)) out.push({ i, j });
+      }
+  }
+  const c = rootSize(kind) / 2;
+  const angle = (p: { i: number; j: number }) => Math.atan2(p.j + n / 2 - c, p.i + n / 2 - c);
+  return out.sort((p, q) => angle(p) - angle(q) || p.i - q.i || p.j - q.j);
 }
 
 /** Why it cannot be bought now, or null when it can. */

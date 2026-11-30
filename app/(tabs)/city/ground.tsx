@@ -1,10 +1,25 @@
-/** City → a training ground (ludus or tribe) or your house, as a grid you build on. */
+/**
+ * City → a training ground (ludus or tribe) or your house, as a grid you build on.
+ * `place` opens it with that piece already picked (a "Build" elsewhere lands here).
+ * Without an `id` (a bare link) it opens your own ludus or your home gym's tribe.
+ */
 import { useLocalSearchParams } from 'expo-router';
 
+import { useMyLudus } from '@/features/game/api';
 import { PaintedGround } from '@/features/game/city/PaintedGround';
+import { useData } from '@/stores/data';
 
 export default function Ground() {
-  const { kind, id } = useLocalSearchParams<{ kind?: string; id?: string }>();
+  const { kind, id, place } = useLocalSearchParams<{ kind?: string; id?: string; place?: string }>();
   const k = kind === 'gym' || kind === 'home' ? kind : 'ludus';
-  return <PaintedGround kind={k} id={k === 'home' ? null : (id ?? null)} />;
+  const ludus = useMyLudus().data;
+  const homeGym = useData((s) => s.profile?.home_gym_id ?? null);
+  const own = k === 'ludus' ? (ludus?.id ?? null) : k === 'gym' ? homeGym : null;
+  return (
+    <PaintedGround
+      kind={k}
+      id={k === 'home' ? null : (id ?? own)}
+      initialPlace={place ?? null}
+    />
+  );
 }

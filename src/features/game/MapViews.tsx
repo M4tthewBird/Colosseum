@@ -47,6 +47,8 @@ import {
 import { useNow } from '@/lib/useNow';
 import { useData } from '@/stores/data';
 import { toast } from '@/stores/ui';
+import { confirmSpend } from './spend';
+import { ink, paper } from './city/paintedTheme';
 import { accentA, colors, tabular, type } from '@/theme/tokens';
 import {
   useCityMap,
@@ -85,6 +87,7 @@ export function MapScreen() {
   const [filter, setFilter] = useState<Filter>('all');
   const [picked, setPicked] = useState<string | null>(null);
   const [width, setWidth] = useState(350);
+  const allGyms = useAllGyms(scope === 'country');
   const me = tribes?.find((t) => t.id === gymId);
   const places = useMemo(() => cityPlaces(tribes ?? []), [tribes]);
 
@@ -118,9 +121,13 @@ export function MapScreen() {
     <Screen glow="center" gap={14}>
       <Header
         above={
-          me
-            ? `Territory: ${me.territories} of ${tribes?.length ?? 0} · ${ordinal(places.get(me.id) ?? 0)} in the city`
-            : gym.name
+          scope === 'country'
+            ? allGyms.data
+              ? `${allGyms.data.length} gyms on the map`
+              : 'Every gym'
+            : me
+              ? `Territory: ${me.territories} of ${tribes?.length ?? 0} · ${ordinal(places.get(me.id) ?? 0)} in the city`
+              : gym.name
         }
         title={scope === 'country' ? 'Czechia' : gym.city}
         right={<DenariiPill />}
@@ -188,9 +195,10 @@ interface MapGymRow {
 }
 
 /** Every gym with a position, for the map of Czechia. */
-function useAllGyms() {
+function useAllGyms(enabled = true) {
   return useQuery({
     queryKey: ['gyms', 'map'],
+    enabled,
     queryFn: async (): Promise<MapGymRow[]> => {
       if (isDemo)
         return DEMO_CITY.map((g) => ({
@@ -213,22 +221,56 @@ function useAllGyms() {
   });
 }
 
+/** Gyms closer than this on screen share one marker, so every marker is a 44 pt target. */
+const CLUSTER_PX = 26;
+
+interface GymCluster {
+  x: number;
+  y: number;
+  gyms: MapGymRow[];
+}
+
+/** Greedy clustering by screen distance; your gym starts the first cluster. */
+function clusterGyms(
+  list: MapGymRow[],
+  at: (g: MapGymRow) => { x: number; y: number },
+  mine: string,
+): GymCluster[] {
+  const out: GymCluster[] = [];
+  const ordered = [...list].sort((a, b) => Number(b.id === mine) - Number(a.id === mine));
+  for (const g of ordered) {
+    const p = at(g);
+    const near = out.find((c) => Math.hypot(c.x - p.x, c.y - p.y) < CLUSTER_PX);
+    if (near) {
+      const n = near.gyms.length;
+      near.x = (near.x * n + p.x) / (n + 1);
+      near.y = (near.y * n + p.y) / (n + 1);
+      near.gyms.push(g);
+    } else out.push({ x: p.x, y: p.y, gyms: [g] });
+  }
+  return out;
+}
+
 /** The painted map of Czechia with every gym where it stands (scripts/geo/maps.mjs frame). */
 function CountryMap({ width, mine }: { width: number; mine: string }) {
   const m = PAINTED_MAPS['map-cz'];
   const gyms = useAllGyms();
   const [picked, setPicked] = useState<string | null>(mine);
+  const h = m ? (width * m.height) / m.width : 0;
+  const list = gyms.data;
+  const clusters = useMemo(() => {
+    if (!m || !list) return [];
+    const { west, east, south, north } = m.geo;
+    const at = (g: MapGymRow) => ({
+      x: ((g.lng - west) / (east - west)) * width,
+      y: ((north - g.lat) / (north - south)) * h,
+    });
+    return clusterGyms(list, at, mine);
+  }, [m, list, width, h, mine]);
   if (!m) return null;
-  const h = (width * m.height) / m.width;
-  const { west, east, south, north } = m.geo;
-  const at = (g: MapGymRow) => ({
-    x: ((g.lng - west) / (east - west)) * width,
-    y: ((north - g.lat) / (north - south)) * h,
-  });
-  const list = gyms.data ?? [];
-  const sel = list.find((g) => g.id === picked);
-  // your gym last, so it sits on top
-  const ordered = [...list].sort((a, b) => Number(a.id === mine) - Number(b.id === mine));
+  const sel = clusters.find((c) => c.gyms.some((g) => g.id === picked));
+  const label = (g: MapGymRow) =>
+    `${g.name}${g.city ? ` · ${g.city}` : ''}${g.id === mine ? ' · your gym' : ''}`;
   return (
     <>
       <View style={[styles.country, { width, height: h }]}>
@@ -238,47 +280,79 @@ function CountryMap({ width, mine }: { width: number; mine: string }) {
           contentFit="fill"
           accessible={false}
         />
-        {ordered.map((g) => {
-          const p = at(g);
-          const own = g.id === mine;
-          const on = g.id === picked;
-          const r = own || on ? 8 : 6;
+        {/* your cluster last, so it sits on top */}
+        {[...clusters].reverse().map((c) => {
+          const own = c.gyms.some((g) => g.id === mine);
+          const on = c === sel;
+          const n = c.gyms.length;
+          const names = c.gyms.slice(0, 3).map((g) => g.name).join(', ');
           return (
             <Pressable
-              key={g.id}
-              onPress={() => setPicked(g.id)}
-              hitSlop={8}
+              key={c.gyms[0].id}
+              onPress={() => setPicked(c.gyms[0].id)}
               accessibilityRole="button"
-              accessibilityLabel={`${g.name}${g.city ? `, ${g.city}` : ''}`}
-              style={[
-                styles.gymDot,
-                {
-                  left: p.x - r,
-                  top: p.y - r,
-                  width: r * 2,
-                  height: r * 2,
-                  borderRadius: r,
-                  backgroundColor: own ? colors.accent : on ? INK : '#FFFFFF',
-                  borderColor: own ? '#FFFFFF' : INK,
-                },
-              ]}
-            />
+              accessibilityState={{ selected: on }}
+              accessibilityLabel={
+                n === 1 ? label(c.gyms[0]) : `${n} gyms: ${names}${n > 3 ? ` and ${n - 3} more` : ''}`
+              }
+              style={[styles.gymHit, { left: c.x - 22, top: c.y - 22 }]}
+            >
+              <View
+                style={[
+                  n === 1 ? styles.gymDot : styles.gymCount,
+                  {
+                    backgroundColor: own ? colors.accent : on ? INK : n === 1 ? '#FFFFFF' : PARCH,
+                    borderColor: own ? '#FFFFFF' : INK,
+                  },
+                  on && styles.gymOn,
+                ]}
+              >
+                {n > 1 ? (
+                  <Text
+                    style={[
+                      styles.gymCountText,
+                      tabular,
+                      { color: own || on ? '#FFFFFF' : INK },
+                    ]}
+                  >
+                    {n}
+                  </Text>
+                ) : null}
+              </View>
+            </Pressable>
           );
         })}
       </View>
-      <Text style={[type.small, { textAlign: 'center' }]}>
-        {gyms.isLoading
-          ? 'Loading the gyms…'
-          : sel
-            ? `${sel.name}${sel.city ? ` · ${sel.city}` : ''}${sel.id === mine ? ' · your gym' : ''}`
-            : `${list.length} gyms in Czechia. Tap one.`}
-      </Text>
+      {gyms.isLoading ? (
+        <Text style={[type.small, { textAlign: 'center' }]}>Loading the gyms…</Text>
+      ) : gyms.isError ? (
+        <View style={{ alignItems: 'center', gap: 8 }}>
+          <Text style={type.small}>Could not load the gyms. Are you online?</Text>
+          <FillButton label="Try again" size="sm" onPress={() => void gyms.refetch()} />
+        </View>
+      ) : sel && sel.gyms.length > 1 ? (
+        <ListGroup>
+          {sel.gyms.map((g) => (
+            <ListRow
+              key={g.id}
+              height={48}
+              title={g.name}
+              subtitle={g.id === mine ? 'Your gym' : (g.city ?? undefined)}
+            />
+          ))}
+        </ListGroup>
+      ) : (
+        <Text style={[type.small, { textAlign: 'center' }]}>
+          {sel ? label(sel.gyms[0]) : 'Tap a gym, or a number for the gyms there.'}
+        </Text>
+      )}
     </>
   );
 }
 
-const PARCH = '#EDE6D3';
-const INK = '#3B2F22';
+// the painted world's paper and ink (city/paintedTheme), not a near copy of them
+const PARCH = paper;
+const INK = ink;
 
 function CityMap({
   size,
@@ -546,13 +620,40 @@ function AttackButton({
   tribe,
   label,
   style,
+  revenge,
 }: {
   tribe: CityTribeRow;
   label: string;
   style?: object;
+  /** A revenge attack is free (and gets the bonus). */
+  revenge?: boolean;
 }) {
   const declare = useDeclareTribeWar();
   const game = useMyGame();
+  const { gymId, tribes } = useMyCity();
+  const mine = tribes?.find((t) => t.id === gymId);
+  // a war cannot be taken back: say what starts, when, and what it costs first (critique 2026-11-27)
+  const onPress = async () => {
+    const ok = await confirmSpend({
+      title: `${revenge ? 'Revenge on' : 'Attack'} ${tribe.name}?`,
+      what: `The battle starts in ${TRIBE_WAR.warningHours} h, so ${tribe.name} can get ready, and lasts ${TRIBE_WAR.days} days. Verified workouts score.`,
+      cost: revenge ? 'Free' : formatMinutes(TRIBE_WAR.cost),
+      payer: `${mine?.name ?? 'your tribe'}’s hours`,
+      before: !revenge && mine ? formatMinutes(mine.treasury) : undefined,
+      after: !revenge && mine ? formatMinutes(mine.treasury - TRIBE_WAR.cost) : undefined,
+      permanent: true,
+      destructive: true,
+      confirmLabel: revenge ? 'Declare revenge' : 'Declare attack',
+    });
+    if (!ok) return;
+    declare.mutate(
+      { target: tribe, level: game.level },
+      {
+        onSuccess: () => toast(`Attack on ${tribe.name} declared. The battle starts in 24 h.`),
+        onError: (e) => toast(e.message),
+      },
+    );
+  };
   return (
     <FillButton
       label={label}
@@ -560,15 +661,7 @@ function AttackButton({
       ready
       style={style}
       loading={declare.isPending}
-      onPress={() =>
-        declare.mutate(
-          { target: tribe, level: game.level },
-          {
-            onSuccess: () => toast(`Attack on ${tribe.name} declared. The battle starts in 24 h.`),
-            onError: (e) => toast(e.message),
-          },
-        )
-      }
+      onPress={() => void onPress()}
     />
   );
 }
@@ -1110,7 +1203,7 @@ function WarResult({
               </Text>
             </View>
           </View>
-          <AttackButton tribe={enemyTribe} label="Declare revenge" />
+          <AttackButton tribe={enemyTribe} label="Declare revenge" revenge />
         </GlassCard>
       ) : null}
       <View style={styles.buttons}>
@@ -1229,10 +1322,28 @@ const styles = StyleSheet.create({
   country: {
     borderRadius: 18,
     overflow: 'hidden',
-    backgroundColor: '#F2EBDB',
+    backgroundColor: paper,
     alignSelf: 'center',
   },
-  gymDot: { position: 'absolute', borderWidth: 2 },
+  gymHit: {
+    position: 'absolute',
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  gymDot: { width: 14, height: 14, borderRadius: 7, borderWidth: 2 },
+  gymCount: {
+    minWidth: 26,
+    height: 26,
+    borderRadius: 13,
+    paddingHorizontal: 5,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  gymCountText: { fontSize: 13, fontWeight: '700' },
+  gymOn: { transform: [{ scale: 1.25 }] },
   map: { borderRadius: 20, overflow: 'hidden' },
   hit: { position: 'absolute', width: 52, height: 52, borderRadius: 26 },
   tribeCard: { padding: 16, gap: 14 },

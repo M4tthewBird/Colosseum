@@ -4,19 +4,21 @@
  */
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { FillButton } from '@/components/Buttons';
 import { GlassCard } from '@/components/Glass';
-import { MapPinCheck, ScanLine, ShieldCheck } from '@/components/icons';
+import { ChevronRight, Hourglass, MapPinCheck, ScanLine, ShieldCheck } from '@/components/icons';
 import { Sheet } from '@/components/Sheet';
 import { useGym } from '@/features/social/api';
 import { CodeScanner } from '@/features/together/TogetherViews';
 import { clock } from '@/lib/together';
+import { formatMinutes } from '@/lib/game/hours';
 import { minutesText, STATUS_TEXT, visitStatus, type GymVisit } from '@/lib/game/visits';
 import { useNow } from '@/lib/useNow';
 import { useData } from '@/stores/data';
 import { accentA, colors, tabular, type } from '@/theme/tokens';
+import { useGameOn } from './gameMode';
 import { useOpenVisit, useVisits } from './hooks';
 
 /** The QR scanner in a sheet; a gym poster opens the visit screen. */
@@ -49,6 +51,7 @@ export function ScanSheet({
 /** Today: check in or out. Shown once there is a home gym or a visit. */
 export function VisitCard() {
   const homeGym = useData((s) => s.profile?.home_gym_id);
+  const gameOn = useGameOn();
   const open = useOpenVisit();
   const visits = useVisits();
   const [scan, setScan] = useState(false);
@@ -69,13 +72,15 @@ export function VisitCard() {
             <View style={{ flex: 1, gap: 2 }}>
               <Text style={type.bodyStrong}>Training at the gym?</Text>
               <Text style={type.small}>
-                Scan its QR code when you arrive and when you leave. Verified workouts earn more and
-                count in wars.
+                Scan its QR code when you arrive and when you leave.{' '}
+                {gameOn
+                  ? 'Every verified visit adds its time to your house, your ludus and your tribe to build with.'
+                  : 'Verified workouts earn more.'}
               </Text>
             </View>
           </View>
         )}
-        {!open && last ? <LastVisit visit={last} /> : null}
+        {!open && last ? <LastVisit visit={last} game={gameOn} /> : null}
         <FillButton
           size="sm"
           icon={ScanLine}
@@ -120,12 +125,12 @@ function OpenVisit({ visit }: { visit: GymVisit }) {
   );
 }
 
-function LastVisit({ visit }: { visit: GymVisit }) {
+function LastVisit({ visit, game }: { visit: GymVisit; game: boolean }) {
   const status = visitStatus(visit);
   const minutes = Math.round(
     (new Date(visit.out_at!).getTime() - new Date(visit.in_at).getTime()) / 60000,
   );
-  return (
+  const line = (
     <Text style={[type.small, tabular]}>
       Last visit: {minutesText(minutes)} ·{' '}
       <Text style={status === 'verified' ? { color: colors.accent, fontWeight: '600' } : undefined}>
@@ -133,10 +138,30 @@ function LastVisit({ visit }: { visit: GymVisit }) {
       </Text>
     </Text>
   );
+  if (!game || status !== 'verified') return line;
+  // where the hours went, and one tap to spend them (critique 2026-11-27: hours were invisible here)
+  return (
+    <View style={{ gap: 4 }}>
+      {line}
+      <Pressable
+        onPress={() => router.push({ pathname: '/city/ground', params: { kind: 'home' } })}
+        accessibilityRole="link"
+        accessibilityLabel={`Plus ${formatMinutes(minutes)} to build with. Build around your house`}
+        style={({ pressed }) => [styles.earned, pressed && { opacity: 0.7 }]}
+      >
+        <Hourglass size={14} color={colors.accent} strokeWidth={2.2} />
+        <Text style={[type.small, tabular, { color: colors.accent, fontWeight: '600' }]}>
+          +{formatMinutes(minutes)} to build with
+        </Text>
+        <ChevronRight size={14} color={colors.accent} strokeWidth={2.4} />
+      </Pressable>
+    </View>
+  );
 }
 
 const styles = StyleSheet.create({
   card: { gap: 12, padding: 16 },
+  earned: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 32, alignSelf: 'flex-start' },
   head: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   icon: {
     width: 40,

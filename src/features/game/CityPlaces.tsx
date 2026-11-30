@@ -8,20 +8,19 @@ import { useState } from 'react';
 import { Text, View } from 'react-native';
 
 import { IconButton } from '@/components/Buttons';
-import { Map as MapIcon } from '@/components/icons';
-import { EmptyState, SectionHeader } from '@/components/List';
+import { Map as MapIcon, Swords } from '@/components/icons';
+import { EmptyState, ListGroup, ListRow } from '@/components/List';
 import { Screen } from '@/components/Screen';
 import { Segmented } from '@/components/Segmented';
 import { ScopeTabs } from '@/features/arena/Ranks';
 import { useGym } from '@/features/social/api';
 import { useData } from '@/stores/data';
 import { usePrefs, type ColosseumMode } from '@/stores/prefs';
-import { type } from '@/theme/tokens';
+import { colors, type } from '@/theme/tokens';
 import { BellumView } from './BellumView';
 import { CityTopBar } from './CityViews';
 import { DuelsView } from './DuelsView';
 import { FortressView } from './FortressView';
-import { GladiatorView } from './GladiatorView';
 import { HouseView } from './HouseView';
 import { LeagueView } from './LeagueView';
 import { LudusView } from './LudusView';
@@ -125,8 +124,16 @@ export function DomusScreen() {
     <Screen glow="center" gap={16}>
       <CityTopBar title="Your domus" />
       <HouseView />
-      <SectionHeader title="Your gladiator" />
-      <GladiatorView />
+      {/* the gladiator lives in Profile → Gladiator; Domus is the house (critique 2026-11-27) */}
+      <ListGroup>
+        <ListRow
+          height={56}
+          left={<Swords size={18} color={colors.accent} strokeWidth={2.2} />}
+          title="Your gladiator"
+          subtitle="Style, gear and rank"
+          onPress={() => router.navigate({ pathname: '/profile', params: { section: 'gladiator' } })}
+        />
+      </ListGroup>
     </Screen>
   );
 }

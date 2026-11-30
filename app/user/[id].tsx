@@ -15,7 +15,7 @@ import { BadgeGrid } from '@/features/badges/BadgeViews';
 import { useUserBadges } from '@/features/badges/hooks';
 import { useGameProfile } from '@/features/game/api';
 import { useGameOn } from '@/features/game/gameMode';
-import { CellView, LevelLine } from '@/features/game/GameViews';
+import { LevelLine } from '@/features/game/GameViews';
 import { leagueFor, levelFromXp } from '@/lib/game/levels';
 import { LiftsView } from '@/features/profile/LiftsView';
 import { useFriendAction, useUserPage } from '@/features/social/api';
@@ -113,10 +113,6 @@ export default function UserPage() {
           <SectionHeader title={`Badges · ${badges.length}`} />
           <BadgeGrid badges={badges} progress={false} />
         </>
-      ) : null}
-
-      {gameOn && game.data ? (
-        <CellView level={levelFromXp(game.data.xp)} owner={user.display_name.split(' ')[0]} />
       ) : null}
 
       {sessions.length > 0 ? (

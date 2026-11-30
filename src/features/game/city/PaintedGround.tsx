@@ -1,12 +1,14 @@
 /**
  * A grid you build on (Matyáš, 2026-11-27): the training ground of your ludus or your tribe, or
- * your own house (lib/game/grounds.ts). The heart stands in the middle; pick something in Build,
- * then tap a free tile next to what is built. The ludus and the tribe pay from their hours and
+ * your own house (lib/game/grounds.ts). The heart stands in the middle. Build → pick something →
+ * it appears on a free spot next to what is built; move it with a tap on the map or the arrows in
+ * the panel (so a keyboard, a screen reader or one thumb can do it), then "Build here", which says
+ * what it costs, who pays and what is left. The ludus and the tribe pay from their hours and
  * nothing moves; your house pays from your own hours and you may move its pieces.
  */
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
   Platform,
@@ -22,15 +24,19 @@ import Svg, { G, Path, Polygon } from 'react-native-svg';
 
 import { FillButton, IconButton } from '@/components/Buttons';
 import {
+  Check,
   ChevronLeft,
+  ChevronRight,
   Hammer,
   Hourglass,
+  Lock,
   Maximize2,
   Minus,
   Move,
   Plus,
   X,
 } from '@/components/icons';
+import { HoursSheet } from '../HoursSheet';
 import { drawOrder, edgeOfCity, parseTile, STREET, tilesOf } from '@/lib/game/cityGrid';
 import {
   buildingDef,
@@ -52,6 +58,7 @@ import {
   groundLayout,
   groundMinutes,
   groundSize,
+  groundSpots,
   GROUND_ITEM,
   GROUND_ITEMS,
   isBuilding,
@@ -61,9 +68,9 @@ import {
   type GroundKind,
   type GroundPiece,
 } from '@/lib/game/grounds';
-import { formatMinutes, houseName } from '@/lib/game/hours';
+import { formatMinutes, houseName, houseUpgradeBlock, houseUpgradeMinutes } from '@/lib/game/hours';
 import { useGym } from '@/features/social/api';
-import { confirm, toast } from '@/stores/ui';
+import { toast } from '@/stores/ui';
 import { space } from '@/theme/tokens';
 import { useReducedMotion } from '@/theme/motion';
 import {
@@ -77,33 +84,35 @@ import {
   usePlaceOwned,
   useRepairBuilding,
   useStartBuilding,
+  useUpgradeHouse,
 } from '../api';
+import { confirmSpend } from '../spend';
 import { createMapControl, Drop } from './PaintedCity';
-import { CITY_PIECES, CITY_RATIO, CITY_TILE } from './pieces';
+import {
+  card,
+  diamond,
+  display,
+  earthLeftColor,
+  earthRightColor,
+  fitsGreen,
+  fitsInk,
+  gridPoint,
+  groundBox,
+  groundPaths,
+  ink,
+  inkMuted,
+  K,
+  line,
+  paper,
+  paperDeep,
+  red,
+  TH,
+  THICK,
+  TW,
+} from './paintedTheme';
+import { CITY_PIECES } from './pieces';
 
-const paper = '#F2EBDB';
-const paperDeep = '#E8DEC8';
-const ink = '#2B2118';
-const inkMuted = '#6B5C48';
-const card = 'rgba(255,251,243,0.94)';
-const line = 'rgba(59,47,34,0.14)';
-const red = '#B91C1C';
-const display = 'Cinzel_700Bold';
-
-const K = 0.4;
-const TW = CITY_TILE * K;
-const TH = TW / CITY_RATIO;
-const THICK = 12;
 const WEB_LAYER = Platform.OS === 'web' ? ({ willChange: 'transform' } as object) : null;
-
-const gridPoint = (i: number, j: number, z: number): [number, number] => [
-  (((i - j) * TW) / 2) * z,
-  (((i + j) * TH) / 2) * z,
-];
-const diamond = (i: number, j: number, n: number, z: number) =>
-  [gridPoint(i, j, z), gridPoint(i + n, j, z), gridPoint(i + n, j + n, z), gridPoint(i, j + n, z)]
-    .map((p) => p.join(','))
-    .join(' ');
 
 const TABS: Record<GroundKind, { id: GroundGroup; label: string }[]> = {
   ludus: [
@@ -120,7 +129,7 @@ const TABS: Record<GroundKind, { id: GroundGroup; label: string }[]> = {
   ],
   home: [
     { id: 'house', label: 'By the house' },
-    { id: 'drill', label: 'Training' },
+    { id: 'drill', label: 'Drill' },
     { id: 'decor', label: 'Decor' },
   ],
 };
@@ -130,14 +139,23 @@ interface Offer {
   id: string;
   name: string;
   picture: string;
-  /** "6 h", "Free" (owned before the grids). */
-  price: string;
+  /** Minutes it costs (0: bought before, put down for free). */
+  minutes: number;
   /** Why not now. */
   block: string | null;
   how: 'buy' | 'build' | 'place';
 }
 
-export function PaintedGround({ kind, id }: { kind: GroundKind; id?: string | null }) {
+export function PaintedGround({
+  kind,
+  id,
+  initialPlace,
+}: {
+  kind: GroundKind;
+  id?: string | null;
+  /** Start placing this piece (a Build button elsewhere sent the player here). */
+  initialPlace?: string | null;
+}) {
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
   const ground = useGround(kind, id);
@@ -151,21 +169,29 @@ export function PaintedGround({ kind, id }: { kind: GroundKind; id?: string | nu
   const moveHome = useMoveHomePiece();
   const startBuilding = useStartBuilding();
   const repair = useRepairBuilding();
+  const upgradeHouse = useUpgradeHouse();
 
   const now = new Date();
-  const pieces: GroundPiece[] = ground.data ?? [];
+  const pieces: GroundPiece[] = useMemo(() => ground.data ?? [], [ground.data]);
   const buildings: Building[] = kind === 'home' ? [] : (fortress.data?.buildings ?? []);
   const minutes = kind === 'home' ? (house.data?.minutes ?? 0) : (fortress.data?.treasury ?? 0);
   const houseLevel = house.data?.level ?? 1;
   const stage = fortressStage(fortressLevel(buildings, now));
-  const busy = buildings.some((b) => underConstruction(b, now));
+  const busy = buildings.find((b) => underConstruction(b, now));
+  const owner =
+    kind === 'home'
+      ? 'your own hours'
+      : `${(kind === 'gym' ? gym?.name : ludus?.name) ?? 'the'}’s hours`;
 
-  const [mode, setMode] = useState<'view' | 'build'>('view');
+  const [mode, setMode] = useState<'view' | 'build'>(initialPlace ? 'build' : 'view');
   const [tab, setTab] = useState<GroundGroup>(kind === 'home' ? 'house' : 'buildings');
   const [selected, setSelected] = useState<number | null>(null);
   const [placing, setPlacing] = useState<{ offer: Offer; moving?: string } | null>(null);
   const [ghost, setGhost] = useState<{ i: number; j: number; ok: boolean } | null>(null);
   const [dropped, setDropped] = useState<string | null>(null);
+  const [explain, setExplain] = useState(false);
+  /** The bottom panel's height: the zoom buttons sit above it, whatever it shows. */
+  const [panelH, setPanelH] = useState(150);
   const [box, setBox] = useState({ w: 0, h: 0 });
   const [fitted, setFitted] = useState(false);
   const [z, setZ] = useState(1);
@@ -190,8 +216,8 @@ export function PaintedGround({ kind, id }: { kind: GroundKind; id?: string | nu
       ? kind === 'home'
         ? houseName(houseLevel)
         : kind === 'gym'
-          ? 'Arena'
-          : 'School'
+          ? 'The arena'
+          : 'The school'
       : isBuilding(piece)
         ? buildingDef(piece).name
         : (GROUND_ITEM[piece]?.name ?? piece);
@@ -210,15 +236,15 @@ export function PaintedGround({ kind, id }: { kind: GroundKind; id?: string | nu
     };
   };
 
-  const layout = groundLayout(pieces);
+  const layout = useMemo(() => groundLayout(pieces), [pieces]);
   const uuidOf = (key: number) => (key > 0 ? pieces[key - 1]?.id : undefined);
 
   // ── fitting it into the screen ──
   const topSpace = insets.top + 100;
-  const sheetSpace = insets.bottom + space.tabBarBottom + space.tabBarHeight + 170;
-  const fit = (w = box.w, h = box.h) => {
+  const sheetSpace = insets.bottom + space.tabBarBottom + space.tabBarHeight + 190;
+  const fit = (w = box.w, h = box.h, list = layout) => {
     if (!w || !h) return;
-    const boxes = layout.map((p) => spriteBox(p, pictureOf(p.id), 1));
+    const boxes = list.map((p) => spriteBox(p, pictureOf(p.id), 1));
     const x0 = Math.min(...boxes.map((b) => b.left)) - 30;
     const x1 = Math.max(...boxes.map((b) => b.left + b.width)) + 30;
     const y0 = Math.min(...boxes.map((b) => b.top)) - 20;
@@ -228,12 +254,13 @@ export function PaintedGround({ kind, id }: { kind: GroundKind; id?: string | nu
     setZ(zoom);
     map.set(w / 2 - ((x0 + x1) / 2) * zoom, topSpace + availH / 2 - ((y0 + y1) / 2) * zoom);
   };
-  // the map is drawn once its data is in, so its first layout can fit it
+  // the map is drawn once its data is in, so its first layout can fit it; a resize fits again
   const onLayout = (e: LayoutChangeEvent) => {
     const { width, height } = e.nativeEvent.layout;
+    const changed = Math.abs(width - box.w) > 40 || Math.abs(height - box.h) > 40;
     setBox({ w: width, h: height });
     rootRef.current?.measureInWindow((x, y) => map.setOrigin(x, y));
-    if (!fitted && width && height) {
+    if ((!fitted || changed) && width && height) {
       setFitted(true);
       fit(width, height);
     }
@@ -255,34 +282,46 @@ export function PaintedGround({ kind, id }: { kind: GroundKind; id?: string | nu
     const b = y / (TH / 2);
     return [Math.floor((a + b) / 2), Math.floor((b - a) / 2)];
   };
-  const ghostAt = (sx: number, sy: number, piece: string, moving?: string) => {
-    const [ti, tj] = tileAt(sx, sy);
-    const n = sizeOf(piece);
-    const i = ti - Math.floor((n - 1) / 2);
-    const j = tj - Math.floor((n - 1) / 2);
-    return { i, j, ok: groundFits(kind, pieces, piece, i, j, moving) };
+
+  // ── the spots a piece can go, to step through with the panel's arrows ──
+  const spots = useMemo(
+    () => (placing ? groundSpots(kind, pieces, placing.offer.id, placing.moving) : []),
+    [kind, pieces, placing],
+  );
+  const spotIndex = ghost ? spots.findIndex((s) => s.i === ghost.i && s.j === ghost.j) : -1;
+  const startPlacing = (offer: Offer, moving?: string) => {
+    setSelected(null);
+    setPlacing({ offer, moving });
+    const first = groundSpots(kind, pieces, offer.id, moving)[0];
+    setGhost(first ? { ...first, ok: true } : null);
+  };
+  const step = (d: number) => {
+    if (!spots.length) return;
+    const next = spots[(spotIndex + d + spots.length) % spots.length];
+    setGhost({ ...next, ok: true });
   };
 
+  // a piece sent here by a Build button elsewhere starts placing once the data is in
+  const [sent, setSent] = useState(false);
+
   // ── buying, building, placing, moving ──
-  const put = async (offer: Offer, i: number, j: number, moving?: string) => {
-    const ok = moving
-      ? true
-      : await confirm({
-          title: offer.how === 'place' ? `Put ${offer.name} here?` : `Build ${offer.name} here?`,
-          message:
-            offer.how === 'place'
-              ? 'It is yours already, so it is free.'
-              : kind === 'home'
-                ? `It costs ${offer.price} of your own hours. You can move it later.`
-                : `It costs ${offer.price} of the hours. Nothing moves once it stands.`,
-          confirmLabel: offer.how === 'place' ? 'Put it here' : 'Build',
-        });
-    if (!ok) return;
+  const put = () => {
+    if (!placing || !ghost?.ok) return;
+    const { offer, moving } = placing;
+    const { i, j } = ghost;
     const spot = { kind, id, i, j };
+    const where =
+      kind === 'home'
+        ? 'by your house'
+        : `for ${(kind === 'gym' ? gym?.name : ludus?.name) ?? 'the ground'}`;
     const after = {
       onSuccess: () => {
         setDropped(`${offer.id}:${i}:${j}`);
-        toast(moving ? `${offer.name} moved` : `${offer.name} is yours`, true);
+        toast(moving ? `${offer.name} moved` : `${offer.name} built ${where}`, true);
+        setPlacing(null);
+        setGhost(null);
+        // make sure the new piece is on screen
+        setTimeout(() => fit(), 0);
       },
       onError: (e: Error) => toast(e.message),
     };
@@ -293,24 +332,18 @@ export function PaintedGround({ kind, id }: { kind: GroundKind; id?: string | nu
   };
   const tap = (sx: number, sy: number) => {
     if (placing) {
-      const g = ghostAt(sx, sy, placing.offer.id, placing.moving);
-      setGhost(g);
-      if (!g.ok) return toast('It has to touch what is built, on free tiles.');
-      const { offer, moving } = placing;
-      setPlacing(null);
-      setGhost(null);
-      void put(offer, g.i, g.j, moving);
+      // a tap only moves the preview; "Build here" in the panel builds
+      const [ti, tj] = tileAt(sx, sy);
+      const n = sizeOf(placing.offer.id);
+      const i = ti - Math.floor((n - 1) / 2);
+      const j = tj - Math.floor((n - 1) / 2);
+      setGhost({ i, j, ok: groundFits(kind, pieces, placing.offer.id, i, j, placing.moving) });
       return;
     }
     const [ti, tj] = tileAt(sx, sy);
-    const key = tilesOf(layout, sizeOf).get(`${ti},${tj}`) ?? null;
-    setSelected(key);
+    setSelected(tilesOf(layout, sizeOf).get(`${ti},${tj}`) ?? null);
   };
-  const hover = (sx: number, sy: number) => {
-    if (!placing) return;
-    const g = ghostAt(sx, sy, placing.offer.id, placing.moving);
-    if (!ghost || g.i !== ghost.i || g.j !== ghost.j) setGhost(g);
-  };
+  const hover = () => {};
   useEffect(() => {
     map.use({ tap, zoom: zoomBy, hover, z });
   });
@@ -323,18 +356,9 @@ export function PaintedGround({ kind, id }: { kind: GroundKind; id?: string | nu
       const r = node.getBoundingClientRect();
       map.zoom(e.deltaY < 0 ? 1.12 : 0.89, e.clientX - r.left, e.clientY - r.top);
     };
-    const move = (e: PointerEvent) => {
-      if (e.pointerType !== 'mouse') return;
-      const r = node.getBoundingClientRect();
-      map.hover(e.clientX - r.left, e.clientY - r.top);
-    };
     node.addEventListener('wheel', wheel, { passive: false });
-    node.addEventListener('pointermove', move);
-    return () => {
-      node.removeEventListener('wheel', wheel);
-      node.removeEventListener('pointermove', move);
-    };
-  }, [map]);
+    return () => node.removeEventListener('wheel', wheel);
+  }, [map, ready]);
 
   // ── what can be built ──
   const offers: Offer[] =
@@ -349,13 +373,13 @@ export function PaintedGround({ kind, id }: { kind: GroundKind; id?: string | nu
               id: def.id,
               name: def.name,
               picture: `${def.id === 'palisade' ? 'gate' : def.id}-1`,
-              price: owned ? 'Free' : formatMinutes(cost),
+              minutes: owned ? 0 : cost,
               block: owned
                 ? null
                 : busy
-                  ? 'One building at a time'
+                  ? `${buildingDef(busy.building).name} is being built`
                   : minutes < cost
-                    ? `Needs ${formatMinutes(cost)}`
+                    ? `Needs ${formatMinutes(cost - minutes)} more`
                     : null,
               how: owned ? 'place' : 'build',
             },
@@ -366,58 +390,73 @@ export function PaintedGround({ kind, id }: { kind: GroundKind; id?: string | nu
           .map((x): Offer => {
             const owned =
               kind === 'home' && !!x.once && (house.data?.items ?? []).includes(x.id as never);
+            const cost = groundMinutes(kind, x.id) ?? 0;
+            const block = owned ? null : buyBlock(kind, pieces, x.id, minutes);
             return {
               id: x.id,
               name: x.name,
               picture: x.id,
-              price: owned ? 'Free' : formatMinutes(groundMinutes(kind, x.id) ?? 0),
-              block: owned ? null : buyBlock(kind, pieces, x.id, minutes),
+              minutes: owned ? 0 : cost,
+              block: block?.startsWith('Needs')
+                ? `Needs ${formatMinutes(cost - minutes)} more`
+                : block,
               how: owned ? 'place' : 'buy',
             };
           });
 
+  // a Build button elsewhere (fortress, house) named a piece: place it straight away
+  if (initialPlace && !sent && ready) {
+    setSent(true);
+    const all = [
+      ...buildingsFor(kind === 'home' ? 'ludus' : kind).map((d) => d.id as string),
+      ...GROUND_ITEMS.map((x) => x.id),
+    ];
+    if (all.includes(initialPlace)) {
+      const item = GROUND_ITEM[initialPlace];
+      if (item) setTab(item.group);
+      const owned =
+        (kind === 'home' && (house.data?.items ?? []).includes(initialPlace as never)) ||
+        (isBuilding(initialPlace) &&
+          buildings.some((b) => b.building === initialPlace && (b.level > 0 || !!b.target_level)));
+      const cost = isBuilding(initialPlace)
+        ? levelMinutes(initialPlace, 1, kind === 'home' ? 'ludus' : kind)
+        : (groundMinutes(kind, initialPlace) ?? 0);
+      const offer: Offer = {
+        id: initialPlace,
+        name: nameOf(initialPlace),
+        picture: isBuilding(initialPlace)
+          ? `${initialPlace === 'palisade' ? 'gate' : initialPlace}-1`
+          : initialPlace,
+        minutes: owned ? 0 : cost,
+        block: null,
+        how: owned ? 'place' : isBuilding(initialPlace) ? 'build' : 'buy',
+      };
+      if (!pieces.some((p) => p.piece === initialPlace)) startPlacing(offer);
+    }
+  }
+
   // ── what is drawn ──
-  const shown = layout.filter((p) => uuidOf(p.key) == null || uuidOf(p.key) !== placing?.moving);
-  const tiles = tilesOf(shown, sizeOf);
+  const moving = placing?.moving;
+  const shown = useMemo(
+    () => layout.filter((p) => p.key === 0 || pieces[p.key - 1]?.id !== moving),
+    [layout, pieces, moving],
+  );
+  const tiles = useMemo(() => tilesOf(shown, (x) => groundSize(kind, x)), [shown, kind]);
   const edge = placing ? edgeOfCity(shown, sizeOf) : new Set<string>();
+  const paths = useMemo(() => groundPaths(tiles, z), [tiles, z]);
   const sprites = [
     ...shown,
     ...(placing && ghost ? [{ key: -1, id: placing.offer.id, i: ghost.i, j: ghost.j }] : []),
   ];
   const ordered = drawOrder(sprites, sizeOf);
-  const groundKeys = [...tiles.keys(), ...edge];
-  const corners = groundKeys.flatMap((k) => {
-    const [i, j] = parseTile(k);
-    return [
-      gridPoint(i, j, z),
-      gridPoint(i + 1, j + 1, z),
-      gridPoint(i + 1, j, z),
-      gridPoint(i, j + 1, z),
-    ];
-  });
-  const gx = Math.min(0, ...corners.map((c) => c[0])) - 4;
-  const gy = Math.min(0, ...corners.map((c) => c[1])) - 4;
-  const gw = Math.max(1, ...corners.map((c) => c[0])) - gx + 4;
-  const gh = Math.max(1, ...corners.map((c) => c[1])) - gy + THICK + 4;
-  const pt = (p: [number, number]) => `${p[0].toFixed(1)},${p[1].toFixed(1)}`;
-  let groundPath = '';
-  let earthLeft = '';
-  let earthRight = '';
-  for (const k of tiles.keys()) {
-    const [i, j] = parseTile(k);
-    const T = gridPoint(i, j, z);
-    const L = gridPoint(i, j + 1, z);
-    const B = gridPoint(i + 1, j + 1, z);
-    const R = gridPoint(i + 1, j, z);
-    groundPath += `M${pt(T)}L${pt(R)}L${pt(B)}L${pt(L)}Z`;
-    if (!tiles.has(`${i},${j + 1}`))
-      earthLeft += `M${pt(L)}L${pt(B)}L${pt([B[0], B[1] + THICK])}L${pt([L[0], L[1] + THICK])}Z`;
-    if (!tiles.has(`${i + 1},${j}`))
-      earthRight += `M${pt(B)}L${pt(R)}L${pt([R[0], R[1] + THICK])}L${pt([B[0], B[1] + THICK])}Z`;
-  }
+  const gbox = groundBox([...tiles.keys(), ...edge], z);
   const groundColor = kind === 'home' ? '#A8A56E' : '#D6C291';
   const sel = layout.find((p) => p.key === selected) ?? null;
   const panelBottom = insets.bottom + space.tabBarBottom + space.tabBarHeight + 12;
+  const ghostCenter =
+    placing && ghost
+      ? gridPoint(ghost.i + sizeOf(placing.offer.id) / 2, ghost.j + sizeOf(placing.offer.id) / 2, z)
+      : null;
 
   const title =
     kind === 'home'
@@ -426,12 +465,19 @@ export function PaintedGround({ kind, id }: { kind: GroundKind; id?: string | nu
         ? { eyebrow: 'TRIBE · TRAINING GROUND', name: gym?.name ?? 'Your tribe' }
         : { eyebrow: 'LUDUS · TRAINING GROUND', name: ludus?.name ?? 'Your ludus' };
 
+  const after = placing ? minutes - placing.offer.minutes : minutes;
+
   return (
     <View style={styles.root}>
       {!ready ? (
-        <Text style={[styles.text, styles.loading]}>
-          {ground.isError ? 'Could not load. Are you online?' : 'Loading…'}
-        </Text>
+        <View style={styles.loading}>
+          <Text style={styles.text}>
+            {ground.isError ? 'Could not load. Are you online?' : 'Loading…'}
+          </Text>
+          {ground.isError ? (
+            <FillButton label="Try again" size="sm" onPress={() => void ground.refetch()} />
+          ) : null}
+        </View>
       ) : null}
       {ready ? (
         <View
@@ -447,11 +493,15 @@ export function PaintedGround({ kind, id }: { kind: GroundKind; id?: string | nu
               { transform: [{ translateX: map.pan.x }, { translateY: map.pan.y }] },
             ]}
           >
-            <Svg width={gw} height={gh} style={{ position: 'absolute', left: gx, top: gy }}>
-              <G transform={`translate(${-gx} ${-gy})`}>
-                <Path d={earthLeft} fill="#7A5A3A" />
-                <Path d={earthRight} fill="#5E4329" />
-                <Path d={groundPath} fill={groundColor} stroke={groundColor} strokeWidth={0.8} />
+            <Svg
+              width={gbox.w}
+              height={gbox.h}
+              style={{ position: 'absolute', left: gbox.x, top: gbox.y }}
+            >
+              <G transform={`translate(${-gbox.x} ${-gbox.y})`}>
+                <Path d={paths.earthLeft} fill={earthLeftColor} />
+                <Path d={paths.earthRight} fill={earthRightColor} />
+                <Path d={paths.ground} fill={groundColor} stroke={groundColor} strokeWidth={0.8} />
                 {[...edge].map((k) => {
                   const [i, j] = parseTile(k);
                   return (
@@ -459,9 +509,9 @@ export function PaintedGround({ kind, id }: { kind: GroundKind; id?: string | nu
                       key={k}
                       points={diamond(i, j, 1, z)}
                       fill="#FFFFFF"
-                      fillOpacity={0.5}
+                      fillOpacity={0.45}
                       stroke={inkMuted}
-                      strokeOpacity={0.55}
+                      strokeOpacity={0.6}
                       strokeDasharray="5 4"
                     />
                   );
@@ -477,10 +527,11 @@ export function PaintedGround({ kind, id }: { kind: GroundKind; id?: string | nu
                 {placing && ghost ? (
                   <Polygon
                     points={diamond(ghost.i, ghost.j, sizeOf(placing.offer.id), z)}
-                    fill={ghost.ok ? '#34C759' : '#FF3B30'}
-                    fillOpacity={0.35}
-                    stroke={ghost.ok ? '#1E7B34' : red}
-                    strokeWidth={2.5}
+                    fill={ghost.ok ? fitsGreen : red}
+                    fillOpacity={0.3}
+                    stroke={ghost.ok ? fitsInk : red}
+                    strokeWidth={3}
+                    strokeDasharray={ghost.ok ? undefined : '6 4'}
                   />
                 ) : null}
               </G>
@@ -505,7 +556,11 @@ export function PaintedGround({ kind, id }: { kind: GroundKind; id?: string | nu
                   <Drop on={dropped === tag && !reduced}>
                     <Image
                       source={CITY_PIECES[picture].image}
-                      style={{ width: b.width, height: b.height, opacity: p.key === -1 ? 0.72 : 1 }}
+                      style={{
+                        width: b.width,
+                        height: b.height,
+                        opacity: p.key === -1 ? 0.72 : 1,
+                      }}
                       contentFit="fill"
                       accessible={false}
                     />
@@ -513,6 +568,42 @@ export function PaintedGround({ kind, id }: { kind: GroundKind; id?: string | nu
                 </View>
               );
             })}
+            {/* the preview says fits or not with a mark too, not only with its colour */}
+            {ghostCenter && ghost ? (
+              <View
+                pointerEvents="none"
+                style={[
+                  styles.mark,
+                  {
+                    left: ghostCenter[0] - 13,
+                    top: ghostCenter[1] - 13,
+                    backgroundColor: ghost.ok ? fitsInk : red,
+                  },
+                ]}
+              >
+                {ghost.ok ? (
+                  <Check size={16} color="#FFFFFF" strokeWidth={3} />
+                ) : (
+                  <X size={16} color="#FFFFFF" strokeWidth={3} />
+                )}
+              </View>
+            ) : null}
+            {/* every piece is a button too: for a keyboard, a screen reader and a big thumb */}
+            {!placing
+              ? layout.map((p) => {
+                  const [cx, cy] = gridPoint(p.i + sizeOf(p.id) / 2, p.j + sizeOf(p.id) / 2, z);
+                  const b = isBuilding(p.id) ? buildings.find((x) => x.building === p.id) : null;
+                  return (
+                    <Pressable
+                      key={`hit${p.key}`}
+                      onPress={() => setSelected(p.key)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${nameOf(p.id)}${b ? `, level ${currentLevel(b, now)}` : ''}`}
+                      style={[styles.hit, { left: cx - 22, top: cy - 22 }]}
+                    />
+                  );
+                })
+              : null}
           </Animated.View>
         </View>
       ) : null}
@@ -520,63 +611,140 @@ export function PaintedGround({ kind, id }: { kind: GroundKind; id?: string | nu
       <View style={[styles.top, { top: insets.top + 10 }]}>
         <IconButton
           icon={ChevronLeft}
-          size={40}
+          size={44}
           accessibilityLabel="Back"
           onPress={() => (router.canGoBack() ? router.back() : router.navigate('/city'))}
         />
-        <View style={{ flex: 1, gap: 2 }} pointerEvents="none">
+        <View style={{ flex: 1, gap: 2 }}>
           <Text style={styles.eyebrow}>{title.eyebrow}</Text>
           <Text style={styles.name} numberOfLines={1}>
             {title.name}
           </Text>
-          <Text style={styles.sub} numberOfLines={1}>
-            {formatMinutes(minutes)} {kind === 'home' ? 'of your own hours' : 'to build with'}
-          </Text>
+          <Pressable
+            onPress={() => setExplain(true)}
+            accessibilityRole="button"
+            accessibilityLabel={`${formatMinutes(minutes)} ${kind === 'home' ? 'of your own hours' : 'to build with'}. How hours are earned`}
+            style={styles.hours}
+          >
+            <Hourglass size={14} color={red} strokeWidth={2.2} />
+            <Text style={styles.sub} numberOfLines={1}>
+              {formatMinutes(minutes)} {kind === 'home' ? 'of your own hours' : 'to build with'}
+            </Text>
+            <Text style={styles.how}>How?</Text>
+          </Pressable>
         </View>
       </View>
-      <View style={[styles.zoom, { bottom: panelBottom + 190 }]}>
+      <View
+        style={[
+          styles.zoom,
+          { bottom: Math.min(panelBottom + panelH + 12, Math.max(panelBottom, box.h - 170)) },
+        ]}
+      >
         <IconButton
           icon={Plus}
-          size={40}
+          size={44}
           accessibilityLabel="Zoom in"
           onPress={() => zoomBy(1.25)}
         />
         <IconButton
           icon={Minus}
-          size={40}
+          size={44}
           accessibilityLabel="Zoom out"
           onPress={() => zoomBy(0.8)}
         />
         <IconButton
           icon={Maximize2}
-          size={40}
+          size={44}
           accessibilityLabel="Whole ground"
           onPress={() => fit()}
         />
       </View>
 
-      <View style={[styles.panel, { bottom: panelBottom }]}>
+      <View
+        style={[styles.panel, { bottom: panelBottom }]}
+        onLayout={(e) => setPanelH(e.nativeEvent.layout.height)}
+      >
         {placing ? (
-          <View style={styles.row}>
-            <Text style={[styles.text, { flex: 1 }]}>
-              {placing.moving
-                ? `Tap where ${placing.offer.name} should go.`
-                : `Tap a free tile next to what is built for ${placing.offer.name}.`}
-            </Text>
-            <IconButton
-              icon={X}
-              size={36}
-              accessibilityLabel="Cancel"
-              onPress={() => {
-                setPlacing(null);
-                setGhost(null);
-              }}
-            />
+          <View style={{ gap: 10 }}>
+            <View style={styles.row}>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={styles.panelTitle} numberOfLines={1}>
+                  {placing.moving ? `Move ${placing.offer.name}` : placing.offer.name}
+                </Text>
+                {/* cost and payer, then the balance on its own line: it never breaks mid-amount */}
+                <Text
+                  style={styles.text}
+                  accessibilityLiveRegion="polite"
+                  accessibilityLabel={
+                    !placing.moving && placing.offer.minutes
+                      ? `${formatMinutes(placing.offer.minutes)} from ${owner}. ${formatMinutes(after)} left after.`
+                      : undefined
+                  }
+                >
+                  {placing.moving
+                    ? 'Tap the map or step through the free spots.'
+                    : placing.offer.minutes
+                      ? `${formatMinutes(placing.offer.minutes)} from ${owner}\n${formatMinutes(minutes)} → ${formatMinutes(after)}`
+                      : 'Free: it is yours already.'}
+                </Text>
+                <Text style={styles.small}>
+                  {ghost && !ghost.ok
+                    ? 'Not here: it has to touch what is built, on free tiles.'
+                    : spots.length
+                      ? `Spot ${Math.max(1, spotIndex + 1)} of ${spots.length}${kind === 'home' || placing.moving ? '' : ' · it stays where you build it'}`
+                      : 'No free spot next to what is built.'}
+                </Text>
+              </View>
+              <IconButton
+                icon={X}
+                size={44}
+                accessibilityLabel="Cancel"
+                onPress={() => {
+                  setPlacing(null);
+                  setGhost(null);
+                }}
+              />
+            </View>
+            <View style={styles.row}>
+              <IconButton
+                icon={ChevronLeft}
+                size={44}
+                accessibilityLabel="Previous free spot"
+                disabled={!spots.length}
+                onPress={() => step(-1)}
+              />
+              <IconButton
+                icon={ChevronRight}
+                size={44}
+                accessibilityLabel="Next free spot"
+                disabled={!spots.length}
+                onPress={() => step(1)}
+              />
+              <FillButton
+                label={
+                  placing.moving
+                    ? 'Move here'
+                    : placing.offer.how === 'place'
+                      ? 'Put it here'
+                      : `Build here · ${formatMinutes(placing.offer.minutes)}`
+                }
+                icon={placing.moving ? Move : Hammer}
+                ready={!!ghost?.ok}
+                disabled={!ghost?.ok || buy.isPending || buildOn.isPending || placeOwned.isPending}
+                style={{ flex: 1 }}
+                onPress={put}
+              />
+            </View>
           </View>
         ) : mode === 'build' ? (
           <View style={{ gap: 10 }}>
             <View style={styles.row}>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flex: 1 }}>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                style={{ flex: 1 }}
+                contentContainerStyle={{ gap: 2 }}
+              >
                 {TABS[kind].map((t) => (
                   <Pressable
                     key={t.id}
@@ -600,32 +768,35 @@ export function PaintedGround({ kind, id }: { kind: GroundKind; id?: string | nu
                 offers.map((o) => (
                   <Pressable
                     key={o.id}
-                    onPress={() => {
-                      if (o.block) return toast(o.block);
-                      setSelected(null);
-                      setPlacing({ offer: o });
-                    }}
-                    style={[styles.card, o.block && { opacity: 0.5 }]}
+                    onPress={() => (o.block ? toast(o.block) : startPlacing(o))}
+                    style={styles.card}
                     accessibilityRole="button"
-                    accessibilityLabel={`${o.name}, ${o.price}${o.block ? `, ${o.block}` : ''}`}
+                    accessibilityState={{ disabled: !!o.block }}
+                    accessibilityLabel={`${o.name}, ${o.minutes ? formatMinutes(o.minutes) : 'built, place it for free'}${o.block ? `, ${o.block}` : ''}`}
                   >
-                    {CITY_PIECES[o.picture] ? (
-                      <Image
-                        source={CITY_PIECES[o.picture].image}
-                        style={styles.cardImg}
-                        contentFit="contain"
-                      />
-                    ) : (
-                      <View style={styles.cardImg} />
-                    )}
-                    <Text style={styles.cardName} numberOfLines={1}>
+                    <View style={[styles.cardImg, o.block && { opacity: 0.4 }]}>
+                      {CITY_PIECES[o.picture] ? (
+                        <Image
+                          source={CITY_PIECES[o.picture].image}
+                          style={StyleSheet.absoluteFill}
+                          contentFit="contain"
+                          accessible={false}
+                        />
+                      ) : null}
+                      {o.block ? (
+                        <View style={styles.lock}>
+                          <Lock size={12} color={inkMuted} strokeWidth={2.4} />
+                        </View>
+                      ) : null}
+                    </View>
+                    <Text style={styles.cardName} numberOfLines={2}>
                       {o.name}
                     </Text>
                     <Text
-                      style={[styles.cardPrice, o.price === 'Free' && { color: red }]}
-                      numberOfLines={1}
+                      style={[styles.cardPrice, !o.block && !o.minutes && { color: red }]}
+                      numberOfLines={2}
                     >
-                      {o.block ?? o.price}
+                      {o.block ?? (o.minutes ? formatMinutes(o.minutes) : 'Built · place it')}
                     </Text>
                   </Pressable>
                 ))
@@ -643,38 +814,89 @@ export function PaintedGround({ kind, id }: { kind: GroundKind; id?: string | nu
             building={isBuilding(sel.id) ? buildings.find((b) => b.building === sel.id) : undefined}
             busy={busy}
             minutes={minutes}
-            onUpgrade={(building) =>
-              startBuilding.mutate(
-                { kind: kind as 'ludus' | 'gym', id: id!, building },
-                {
-                  onSuccess: () => toast('Building started', true),
+            owner={owner}
+            houseLevel={houseLevel}
+            onUpgrade={async (building) => {
+              const level =
+                currentLevel(
+                  buildings.find((b) => b.building === building),
+                  now,
+                ) + 1;
+              const cost = levelMinutes(building, level, kind as 'ludus' | 'gym');
+              const ok = await confirmSpend({
+                title: `${buildingDef(building).name} to level ${level}?`,
+                what: `${buildingDef(building).effect(level, kind as 'ludus' | 'gym')}. Ready in ${level} day${level === 1 ? '' : 's'}.`,
+                cost: formatMinutes(cost),
+                payer: owner,
+                before: formatMinutes(minutes),
+                after: formatMinutes(minutes - cost),
+                confirmLabel: 'Upgrade',
+              });
+              if (ok)
+                startBuilding.mutate(
+                  { kind: kind as 'ludus' | 'gym', id: id!, building },
+                  {
+                    onSuccess: () => toast('Building started', true),
+                    onError: (e) => toast(e.message),
+                  },
+                );
+            }}
+            onRepair={async (building) => {
+              const b = buildings.find((x) => x.building === building);
+              const cost = repairMinutes(
+                building,
+                Math.max(1, currentLevel(b, now)),
+                kind as 'ludus' | 'gym',
+              );
+              const ok = await confirmSpend({
+                title: `Repair ${buildingDef(building).name}?`,
+                what: 'It was damaged in a war and gives nothing until it is repaired.',
+                cost: formatMinutes(cost),
+                payer: owner,
+                before: formatMinutes(minutes),
+                after: formatMinutes(minutes - cost),
+                confirmLabel: 'Repair',
+              });
+              if (ok)
+                repair.mutate(
+                  { kind: kind as 'ludus' | 'gym', id: id!, building },
+                  { onSuccess: () => toast('Repaired', true), onError: (e) => toast(e.message) },
+                );
+            }}
+            onUpgradeHouse={async () => {
+              const h = house.data;
+              const cost = h ? houseUpgradeMinutes(h.level) : null;
+              if (!h || cost == null) return;
+              const ok = await confirmSpend({
+                title: `Upgrade to ${houseName(h.level + 1).toLowerCase()}?`,
+                cost: formatMinutes(cost),
+                payer: 'your own hours',
+                before: formatMinutes(h.minutes),
+                after: formatMinutes(h.minutes - cost),
+                confirmLabel: 'Upgrade',
+              });
+              if (ok)
+                upgradeHouse.mutate(h, {
+                  onSuccess: () =>
+                    toast(`Your house is a ${houseName(h.level + 1).toLowerCase()} now`, true),
                   onError: (e) => toast(e.message),
-                },
-              )
-            }
-            onRepair={(building) =>
-              repair.mutate(
-                { kind: kind as 'ludus' | 'gym', id: id!, building },
-                { onSuccess: () => toast('Repaired', true), onError: (e) => toast(e.message) },
-              )
-            }
+                });
+            }}
+            upgradeBlock={house.data ? houseUpgradeBlock(house.data) : null}
             onMove={
               kind === 'home' && sel.key > 0
-                ? () => {
-                    const uuid = uuidOf(sel.key)!;
-                    setPlacing({
-                      offer: {
+                ? () =>
+                    startPlacing(
+                      {
                         id: sel.id,
                         name: nameOf(sel.id),
                         picture: pictureOf(sel.id),
-                        price: '',
+                        minutes: 0,
                         block: null,
                         how: 'buy',
                       },
-                      moving: uuid,
-                    });
-                    setSelected(null);
-                  }
+                      uuidOf(sel.key),
+                    )
                 : undefined
             }
             onClose={() => setSelected(null)}
@@ -686,14 +908,25 @@ export function PaintedGround({ kind, id }: { kind: GroundKind; id?: string | nu
                 {kind === 'home' ? 'Around your house' : 'Your training ground'}
               </Text>
               <Text style={styles.text}>
-                {pieces.length} built · {formatMinutes(minutes)}
-                {kind === 'home' ? ' of your own' : ' to build with'}
+                {pieces.length} built · tap one to see it, or build something new
               </Text>
             </View>
             <FillButton label="Build" icon={Hammer} size="sm" onPress={() => setMode('build')} />
           </View>
         )}
       </View>
+
+      <HoursSheet
+        visible={explain}
+        onClose={() => setExplain(false)}
+        whose={
+          kind === 'home'
+            ? 'Your house is built with your own hours, and only you spend them.'
+            : kind === 'gym'
+              ? `This ground is built with the hours of everyone whose home gym is ${gym?.name ?? 'this gym'}. Anyone in the tribe can spend them.`
+              : `This ground is built with the hours of everyone in ${ludus?.name ?? 'your ludus'}. Anyone in the ludus can spend them.`
+        }
+      />
     </View>
   );
 }
@@ -707,8 +940,12 @@ function Selected({
   building,
   busy,
   minutes,
+  owner,
+  houseLevel,
   onUpgrade,
   onRepair,
+  onUpgradeHouse,
+  upgradeBlock,
   onMove,
   onClose,
 }: {
@@ -717,10 +954,14 @@ function Selected({
   name: string;
   picture: string;
   building?: Building;
-  busy: boolean;
+  busy?: Building;
   minutes: number;
+  owner: string;
+  houseLevel: number;
   onUpgrade: (b: BuildingId) => void;
   onRepair: (b: BuildingId) => void;
+  onUpgradeHouse: () => void;
+  upgradeBlock: string | null;
   onMove?: () => void;
   onClose: () => void;
 }) {
@@ -732,6 +973,7 @@ function Selected({
   const next = def ? levelMinutes(def.id, level + 1, fortressKind) : 0;
   const repairCost =
     def && building?.damaged ? repairMinutes(def.id, Math.max(1, level), fortressKind) : 0;
+  const houseCost = houseUpgradeMinutes(houseLevel);
   const text = def
     ? building?.damaged
       ? 'Damaged in a war: no effect until repaired'
@@ -740,8 +982,10 @@ function Selected({
         : def.effect(Math.max(1, level), fortressKind)
     : piece === ROOT
       ? kind === 'home'
-        ? 'Upgrade it in Your domus with your own hours'
-        : 'Grows with the fortress: every building level counts'
+        ? houseCost != null
+          ? `Next: ${houseName(houseLevel + 1).toLowerCase()} for ${formatMinutes(houseCost)} of ${owner}`
+          : 'Your house is a palace. There is nothing grander.'
+        : 'It grows with the fortress: every building level counts'
       : kind === 'home'
         ? 'Yours. You can move it.'
         : 'It stands for good.';
@@ -749,7 +993,12 @@ function Selected({
     <View style={styles.sheet}>
       <View style={styles.thumb}>
         {CITY_PIECES[picture] ? (
-          <Image source={CITY_PIECES[picture].image} style={styles.thumbImg} contentFit="contain" />
+          <Image
+            source={CITY_PIECES[picture].image}
+            style={styles.thumbImg}
+            contentFit="contain"
+            accessible={false}
+          />
         ) : null}
       </View>
       <View style={{ flex: 1, gap: 4, minWidth: 0 }}>
@@ -774,27 +1023,33 @@ function Selected({
               label={`Lv ${level + 1} · ${formatMinutes(next)}`}
               size="sm"
               icon={Hammer}
-              disabled={busy || minutes < next}
+              disabled={!!busy || minutes < next}
               onPress={() => onUpgrade(def.id)}
             />
           ) : null}
+          {piece === ROOT && kind === 'home' && houseCost != null ? (
+            <FillButton
+              label={`Upgrade · ${formatMinutes(houseCost)}`}
+              size="sm"
+              icon={Hammer}
+              disabled={!!upgradeBlock}
+              onPress={onUpgradeHouse}
+            />
+          ) : null}
           {def && busy && !underConstruction(building, now) && !top ? (
-            <View style={styles.row}>
-              <Hourglass size={13} color={inkMuted} />
-              <Text style={styles.small}>One building at a time</Text>
-            </View>
+            <Text style={styles.small}>{buildingDef(busy.building).name} is being built first</Text>
           ) : null}
           {onMove ? <FillButton label="Move" size="sm" icon={Move} onPress={onMove} /> : null}
         </View>
       </View>
-      <IconButton icon={X} size={36} accessibilityLabel="Close" onPress={onClose} />
+      <IconButton icon={X} size={44} accessibilityLabel="Close" onPress={onClose} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: paper, overflow: 'hidden' },
-  loading: { position: 'absolute', top: '45%', alignSelf: 'center' },
+  loading: { position: 'absolute', top: '42%', alignSelf: 'center', alignItems: 'center', gap: 12 },
   layer: { position: 'absolute', left: 0, top: 0, width: 0, height: 0, overflow: 'visible' },
   top: {
     position: 'absolute',
@@ -804,10 +1059,23 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
   },
-  eyebrow: { fontFamily: display, fontSize: 11, letterSpacing: 2.4, color: red },
+  eyebrow: { fontFamily: display, fontSize: 12, letterSpacing: 2.2, color: red },
   name: { fontFamily: display, fontSize: 22, color: ink, letterSpacing: 0.4 },
-  sub: { fontSize: 13, color: inkMuted },
+  hours: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 28 },
+  sub: { fontSize: 13.5, color: inkMuted },
+  how: { fontSize: 13, fontWeight: '600', color: red, textDecorationLine: 'underline' },
   zoom: { position: 'absolute', right: 16, gap: 8 },
+  mark: {
+    position: 'absolute',
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
+  },
+  hit: { position: 'absolute', width: 44, height: 44, borderRadius: 22 },
   panel: {
     position: 'absolute',
     left: space.tabBarSide - 8,
@@ -825,7 +1093,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
   panelTitle: { fontFamily: display, fontSize: 16, color: ink },
   text: { fontSize: 13.5, lineHeight: 19, color: inkMuted },
-  small: { fontSize: 12, color: inkMuted },
+  small: { fontSize: 12.5, color: inkMuted },
   sheet: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   thumb: {
     width: 64,
@@ -839,17 +1107,17 @@ const styles = StyleSheet.create({
   thumbImg: { width: '100%', height: '100%', transform: [{ scale: 1.35 }] },
   sheetTitle: { fontFamily: display, fontSize: 17, color: ink },
   sheetLevel: { fontFamily: undefined, fontSize: 13, color: inkMuted },
-  tab: { paddingHorizontal: 12, height: 34, borderRadius: 17, justifyContent: 'center' },
+  tab: { paddingHorizontal: 10, minHeight: 44, borderRadius: 22, justifyContent: 'center' },
   tabOn: { backgroundColor: paperDeep },
   tabText: {
     fontSize: 12,
     fontWeight: '600',
-    letterSpacing: 0.4,
+    letterSpacing: 0.3,
     color: inkMuted,
     textTransform: 'uppercase',
   },
   card: {
-    width: 100,
+    width: 104,
     padding: 6,
     borderRadius: 14,
     borderWidth: 1,
@@ -858,6 +1126,17 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   cardImg: { width: '100%', height: 58 },
+  lock: {
+    position: 'absolute',
+    right: 2,
+    top: 2,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: card,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   cardName: { fontSize: 12.5, fontWeight: '600', color: ink },
   cardPrice: { fontSize: 11.5, color: inkMuted },
 });

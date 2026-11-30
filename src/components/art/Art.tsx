@@ -3,7 +3,7 @@
  * home. Hand-drawn SVG from the design (direction E), drawn with SvgXml so web and native match.
  */
 import { Image } from 'expo-image';
-import { memo, type ReactNode } from 'react';
+import { memo, useId, type ReactNode } from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop, SvgXml } from 'react-native-svg';
 
@@ -163,24 +163,29 @@ export function ArtStage({
   children,
   overlay,
   style,
+  paper,
 }: {
   height?: number;
   children: ReactNode;
   overlay?: ReactNode;
   style?: StyleProp<ViewStyle>;
+  /** A painted picture stands on paper, like the rest of the painted world. */
+  paper?: boolean;
 }) {
+  // its own gradient id: the same id twice on one web page is invalid and paints from the first
+  const gid = `art-stage${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
   return (
-    <View style={[styles.stage, { height }, style]}>
+    <View style={[styles.stage, { height }, paper && { backgroundColor: '#F2EBDB' }, style]}>
       {/* Layers in Views: a bare absolute <svg> on web would paint over the picture. */}
-      <View style={StyleSheet.absoluteFill}>
+      <View style={[StyleSheet.absoluteFill, paper && { display: 'none' }]}>
         <Svg width="100%" height="100%" preserveAspectRatio="none">
           <Defs>
-            <LinearGradient id="art-stage" x1="0" y1="0" x2="0" y2="1">
+            <LinearGradient id={gid} x1="0" y1="0" x2="0" y2="1">
               <Stop offset="0" stopColor="#FFFFFF" />
               <Stop offset="1" stopColor="#E9E9EE" />
             </LinearGradient>
           </Defs>
-          <Rect width="100%" height="100%" fill="url(#art-stage)" />
+          <Rect width="100%" height="100%" fill={`url(#${gid})`} />
         </Svg>
       </View>
       <View>{children}</View>

@@ -8,6 +8,22 @@ import type { Release } from '@/lib/changelog';
 
 export const CHANGELOG: Release[] = [
   {
+    id: '2026-11-30',
+    date: '2026-11-30',
+    title: 'Safer building, clearer hours',
+    items: [
+      'Building on a grid shows the piece where it will stand first: step through the free spots or tap the ground, see what it costs and your balance after, then tap Build here. A tap on the map never spends anything.',
+      'Upgrades, repairs, gear in the forge and a tribe attack ask first and show the cost against what you have. An attack also tells you it cannot be undone.',
+      'Build on a building in the fortress, or on a thing by your house, opens the grid with it already picked.',
+      'The training ground sits right under your ludus.',
+      'Every "to build with" explains how hours are earned, and the check-in card shows what your last visit added.',
+      'Your domus is your house. Your gladiator is in Profile → Gladiator, and the old cell is gone.',
+      'The map of Czechia groups gyms that stand close together, so every gym is easy to tap.',
+      'Workouts cards stay two by two on every screen, and long histories load 30 at a time.',
+      'Easier to use with a screen reader and by touch: bigger targets on the grids and the city, and the pace is read out as it changes.',
+    ],
+  },
+  {
     id: '2026-11-27b',
     date: '2026-11-27',
     title: 'Build your training ground and your house',

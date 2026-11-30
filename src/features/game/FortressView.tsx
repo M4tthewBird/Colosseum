@@ -24,6 +24,7 @@ import {
 } from '@/components/icons';
 import {
   buildDays,
+  buildingDef,
   buildingsFor,
   currentLevel,
   fortressLevel,
@@ -41,7 +42,9 @@ import {
 import { rootPicture } from '@/lib/game/grounds';
 import { formatMinutes } from '@/lib/game/hours';
 import { useNow } from '@/lib/useNow';
-import { confirm, toast } from '@/stores/ui';
+import { toast } from '@/stores/ui';
+import { paper } from './city/paintedTheme';
+import { confirmSpend } from './spend';
 import { accentA, colors, tabular, type } from '@/theme/tokens';
 import { useFortress, useRepairBuilding, useStartBuilding } from './api';
 import { CITY_PIECES } from './city/pieces';
@@ -61,12 +64,15 @@ export function FortressView({
   id,
   title,
   extra,
+  entry = true,
 }: {
   kind: OwnerKind;
   id: string;
   title: string;
   /** Shown under a temple: the records it honours. */
   extra?: React.ReactNode;
+  /** The painted training-ground card on top (the ludus page puts it higher itself). */
+  entry?: boolean;
 }) {
   const fortress = useFortress(kind, id);
   const now = useNow(true, 60000);
@@ -84,12 +90,22 @@ export function FortressView({
   const byId = new Map(data.buildings.map((b) => [b.building, b]));
 
   const build = async (def: BuildingDef, b: Building | undefined) => {
-    const next = currentLevel(b, new Date(now)) + 1;
-    const cost = formatMinutes(levelMinutes(def.id, next, kind));
-    const ok = await confirm({
-      title: `${b ? 'Upgrade' : 'Build'} ${def.name}?`,
-      message: `Level ${next}: ${def.effect(next, kind)}. Costs ${cost} of the treasury’s hours and takes ${buildDays(next)} day${buildDays(next) === 1 ? '' : 's'}.`,
-      confirmLabel: b ? 'Upgrade' : 'Build',
+    const level = currentLevel(b, new Date(now));
+    // a new building is built on the training ground, where it will stand (one way to build)
+    if (!level && !b?.target_level) {
+      router.push({ pathname: '/city/ground', params: { kind, id, place: def.id } });
+      return;
+    }
+    const next = level + 1;
+    const cost = levelMinutes(def.id, next, kind);
+    const ok = await confirmSpend({
+      title: `${def.name} to level ${next}?`,
+      what: `${def.effect(next, kind)}. Ready in ${buildDays(next)} day${buildDays(next) === 1 ? '' : 's'}.`,
+      cost: formatMinutes(cost),
+      payer: `${title}’s hours`,
+      before: formatMinutes(data.treasury),
+      after: formatMinutes(data.treasury - cost),
+      confirmLabel: 'Upgrade',
     });
     if (ok)
       start.mutate(
@@ -102,10 +118,14 @@ export function FortressView({
   };
 
   const fix = async (def: BuildingDef, b: Building) => {
-    const cost = formatMinutes(repairMinutes(def.id, Math.max(1, currentLevel(b)), kind));
-    const ok = await confirm({
+    const cost = repairMinutes(def.id, Math.max(1, currentLevel(b)), kind);
+    const ok = await confirmSpend({
       title: `Repair ${def.name}?`,
-      message: `It was damaged in a war and gives nothing until repaired. Costs ${cost} of the treasury’s hours.`,
+      what: 'It was damaged in a war and gives nothing until it is repaired.',
+      cost: formatMinutes(cost),
+      payer: `${title}’s hours`,
+      before: formatMinutes(data.treasury),
+      after: formatMinutes(data.treasury - cost),
       confirmLabel: 'Repair',
     });
     if (ok)
@@ -122,7 +142,7 @@ export function FortressView({
 
   return (
     <View style={{ gap: 12 }}>
-      <GroundEntry kind={kind} id={id} title={title} stage={stage} />
+      {entry ? <GroundEntry kind={kind} id={id} title={title} stage={stage} /> : null}
       <View style={{ gap: 6, paddingHorizontal: 4 }}>
         <Text style={type.bodyStrong}>
           {here.name} · <Text style={tabular}>lv {total}</Text>
@@ -236,7 +256,7 @@ export function FortressView({
       </View>
       {busy ? (
         <Text style={[type.small, { textAlign: 'center' }]}>
-          One building at a time: wait for the one being built.
+          {busy.target_level ? `${buildingDef(busy.building).name} is being built (level ${busy.target_level}${busy.ready_at ? ` in ${timeLeftText(busy.ready_at, new Date(now))}` : ''}). One building at a time.` : 'One building at a time.'}
         </Text>
       ) : null}
       {extra}
@@ -245,7 +265,7 @@ export function FortressView({
 }
 
 /** The painted heart of the training ground; it opens the grid you build on. */
-function GroundEntry({
+export function GroundEntry({
   kind,
   id,
   title,
@@ -294,7 +314,7 @@ const styles = StyleSheet.create({
   entry: { padding: 0, overflow: 'hidden' },
   stage: {
     height: 200,
-    backgroundColor: '#F2EBDB',
+    backgroundColor: paper,
     alignItems: 'center',
     justifyContent: 'center',
     paddingTop: 14,

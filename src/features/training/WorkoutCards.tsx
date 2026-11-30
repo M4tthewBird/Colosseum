@@ -90,24 +90,25 @@ export function WorkoutCards() {
                 : 'Start a workout'
           }
           sub={monthText(thisMonth(bySport.gym))}
-          label="Gym: your program and workouts"
+          label={`Gym. ${day ? `Up next: ${day.name}` : lastLift ? `${lastLift.name}, ${timeAgo(lastLift.started_at)}` : 'Start a workout'}. ${monthText(thisMonth(bySport.gym))}`}
           onPress={() => router.push('/workouts/gym')}
         />
       </View>
       {SPORTS.map((sport) => {
         const last = bySport[sport][0];
         const info = SPORT[sport];
+        const line =
+          last?.distance_m && last.duration_s
+            ? `${distanceText(sport, last.distance_m)} · ${paceText(sport, last.distance_m, last.duration_s)}`
+            : `Log ${info.noun}`;
+        const sub = last ? monthText(thisMonth(bySport[sport])) : 'Nothing yet';
         const card = (
           <Card
             icon={SPORT_ICONS[sport]}
-            title={sport === 'run' ? 'Run' : info.title}
-            line={
-              last?.distance_m && last.duration_s
-                ? `${distanceText(sport, last.distance_m)} · ${paceText(sport, last.distance_m, last.duration_s)}`
-                : `Log ${info.noun}`
-            }
-            sub={last ? `${monthText(thisMonth(bySport[sport]))}` : 'Nothing yet'}
-            label={`${info.title}: log ${info.noun}, your bests and history`}
+            title={info.title}
+            line={line}
+            sub={sub}
+            label={`${info.title}. ${line.replace(' · ', ', ')}. ${sub}`}
             onPress={() => router.push({ pathname: '/workouts/sport/[sport]', params: { sport } })}
           />
         );
@@ -127,7 +128,8 @@ export function WorkoutCards() {
 
 const styles = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  cell: { width: '48.5%', flexGrow: 1, flexBasis: 150 },
+  // always two by two: three never fit in a row, so no 3 + 1 on a wide screen
+  cell: { flexBasis: '40%', flexGrow: 1 },
   press: { flex: 1 },
   card: { flex: 1, padding: 14, gap: 4, minHeight: 128 },
   icon: {

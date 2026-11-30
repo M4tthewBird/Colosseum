@@ -1042,225 +1042,225 @@
   "helmet_galea": {
    "kind": "item",
    "file": "gear/helmet_galea.webp",
-   "width": 512,
-   "height": 512,
+   "width": 256,
+   "height": 256,
    "rev": 1
   },
   "helmet_murmillo": {
    "kind": "item",
    "file": "gear/helmet_murmillo.webp",
-   "width": 512,
-   "height": 512,
+   "width": 256,
+   "height": 256,
    "rev": 1
   },
   "helmet_secutor": {
    "kind": "item",
    "file": "gear/helmet_secutor.webp",
-   "width": 512,
-   "height": 512,
+   "width": 256,
+   "height": 256,
    "rev": 1
   },
   "helmet_thraex": {
    "kind": "item",
    "file": "gear/helmet_thraex.webp",
-   "width": 512,
-   "height": 512,
+   "width": 256,
+   "height": 256,
    "rev": 1
   },
   "helmet_hoplomachus": {
    "kind": "item",
    "file": "gear/helmet_hoplomachus.webp",
-   "width": 512,
-   "height": 512,
+   "width": 256,
+   "height": 256,
    "rev": 1
   },
   "helmet_provocator": {
    "kind": "item",
    "file": "gear/helmet_provocator.webp",
-   "width": 512,
-   "height": 512,
+   "width": 256,
+   "height": 256,
    "rev": 1
   },
   "helmet_galea_gold": {
    "kind": "item",
    "file": "gear/helmet_galea_gold.webp",
-   "width": 512,
-   "height": 512,
+   "width": 256,
+   "height": 256,
    "rev": 1
   },
   "helmet_laurel": {
    "kind": "item",
    "file": "gear/helmet_laurel.webp",
-   "width": 512,
-   "height": 512,
+   "width": 256,
+   "height": 256,
    "rev": 1
   },
   "shield_parmula": {
    "kind": "item",
    "file": "gear/shield_parmula.webp",
-   "width": 512,
-   "height": 512,
+   "width": 256,
+   "height": 256,
    "rev": 1
   },
   "shield_parma": {
    "kind": "item",
    "file": "gear/shield_parma.webp",
-   "width": 512,
-   "height": 512,
+   "width": 256,
+   "height": 256,
    "rev": 1
   },
   "shield_bronze": {
    "kind": "item",
    "file": "gear/shield_bronze.webp",
-   "width": 512,
-   "height": 512,
+   "width": 256,
+   "height": 256,
    "rev": 1
   },
   "shield_scutum": {
    "kind": "item",
    "file": "gear/shield_scutum.webp",
-   "width": 512,
-   "height": 512,
+   "width": 256,
+   "height": 256,
    "rev": 1
   },
   "weapon_rudis": {
    "kind": "item",
    "file": "gear/weapon_rudis.webp",
-   "width": 512,
-   "height": 512,
+   "width": 256,
+   "height": 256,
    "rev": 1
   },
   "weapon_pugio": {
    "kind": "item",
    "file": "gear/weapon_pugio.webp",
-   "width": 512,
-   "height": 512,
+   "width": 256,
+   "height": 256,
    "rev": 1
   },
   "weapon_sica": {
    "kind": "item",
    "file": "gear/weapon_sica.webp",
-   "width": 512,
-   "height": 512,
+   "width": 256,
+   "height": 256,
    "rev": 1
   },
   "weapon_net": {
    "kind": "item",
    "file": "gear/weapon_net.webp",
-   "width": 512,
-   "height": 512,
+   "width": 256,
+   "height": 256,
    "rev": 1
   },
   "weapon_trident": {
    "kind": "item",
    "file": "gear/weapon_trident.webp",
-   "width": 512,
-   "height": 512,
+   "width": 256,
+   "height": 256,
    "rev": 1
   },
   "weapon_hasta": {
    "kind": "item",
    "file": "gear/weapon_hasta.webp",
-   "width": 512,
-   "height": 512,
+   "width": 256,
+   "height": 256,
    "rev": 1
   },
   "weapon_gladius": {
    "kind": "item",
    "file": "gear/weapon_gladius.webp",
-   "width": 512,
-   "height": 512,
+   "width": 256,
+   "height": 256,
    "rev": 1
   },
   "weapon_two_gladii": {
    "kind": "item",
    "file": "gear/weapon_two_gladii.webp",
-   "width": 512,
-   "height": 512,
+   "width": 256,
+   "height": 256,
    "rev": 1
   },
   "guard_fasciae": {
    "kind": "item",
    "file": "gear/guard_fasciae.webp",
-   "width": 512,
-   "height": 512,
+   "width": 256,
+   "height": 256,
    "rev": 1
   },
   "guard_ocreae": {
    "kind": "item",
    "file": "gear/guard_ocreae.webp",
-   "width": 512,
-   "height": 512,
+   "width": 256,
+   "height": 256,
    "rev": 1
   },
   "guard_galerus": {
    "kind": "item",
    "file": "gear/guard_galerus.webp",
-   "width": 512,
-   "height": 512,
+   "width": 256,
+   "height": 256,
    "rev": 1
   },
   "guard_manica": {
    "kind": "item",
    "file": "gear/guard_manica.webp",
-   "width": 512,
-   "height": 512,
+   "width": 256,
+   "height": 256,
    "rev": 1
   },
   "armour_tunic": {
    "kind": "item",
    "file": "gear/armour_tunic.webp",
-   "width": 512,
-   "height": 512,
+   "width": 256,
+   "height": 256,
    "rev": 1
   },
   "armour_exomis": {
    "kind": "item",
    "file": "gear/armour_exomis.webp",
-   "width": 512,
-   "height": 512,
+   "width": 256,
+   "height": 256,
    "rev": 1
   },
   "armour_subligaculum": {
    "kind": "item",
    "file": "gear/armour_subligaculum.webp",
-   "width": 512,
-   "height": 512,
+   "width": 256,
+   "height": 256,
    "rev": 1
   },
   "armour_straps": {
    "kind": "item",
    "file": "gear/armour_straps.webp",
-   "width": 512,
-   "height": 512,
+   "width": 256,
+   "height": 256,
    "rev": 1
   },
   "armour_leopard": {
    "kind": "item",
    "file": "gear/armour_leopard.webp",
-   "width": 512,
-   "height": 512,
+   "width": 256,
+   "height": 256,
    "rev": 1
   },
   "armour_cardiophylax": {
    "kind": "item",
    "file": "gear/armour_cardiophylax.webp",
-   "width": 512,
-   "height": 512,
+   "width": 256,
+   "height": 256,
    "rev": 1
   },
   "armour_cloak": {
    "kind": "item",
    "file": "gear/armour_cloak.webp",
-   "width": 512,
-   "height": 512,
+   "width": 256,
+   "height": 256,
    "rev": 1
   },
   "armour_lorica": {
    "kind": "item",
    "file": "gear/armour_lorica.webp",
-   "width": 512,
-   "height": 512,
+   "width": 256,
+   "height": 256,
    "rev": 1
   },
   "icon-denarius": {

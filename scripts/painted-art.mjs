@@ -802,7 +802,8 @@ async function processOne(file, asset) {
       ? { width: 720, height: 960, fitW: 660, fitH: 880, bottom: 40 }
       : asset.kind === 'emblem'
         ? { width: 512, height: 512, fitW: 472, fitH: 472 }
-        : asset.small
+        : // gear is only ever a 72 pt tile in the forge: 256 px covers a 3x screen (audit 2026-11-27)
+          asset.small || GROUP(asset) === 'gear'
           ? { width: 256, height: 256, fitW: 232, fitH: 232 }
           : { width: 512, height: 512, fitW: 448, fitH: 448 };
   const { image, widthLimited } = await onCanvas(c, canvas);

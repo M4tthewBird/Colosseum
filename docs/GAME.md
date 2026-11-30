@@ -57,9 +57,9 @@ Per qualifying workout:
 
 **Where:** Profile shows the level, rank and an XP bar under the name. The workout summary shows "+145 XP" counting up with what it came from, the bar filling, and a level-up or new-rank banner.
 
-### The cell (your own home)
+### The cell (retired 2026-11-27)
 
-Every gladiator has a **cell** on their profile. It is **cosmetic only**, for showing off: it grows with the rank (Cell → Barracks room → Private room → Quarters → Villa) and gets a new item at set levels (straw bed, oil lamp, training post, shield, helmet, trident, amphora, armour, laurel wreath, the rudis, a marble bust). Locked items show the level they open at. Others see your cell on your profile.
+Until 2026-11-27 every gladiator had a cosmetic **cell** that grew with the rank. It was retired in the design review of that day: two homes (the cell and the house, §5a) in three art styles confused people. **Your house is your one home now**, upgraded with your own hours. The cell is no longer shown on Gladiator, Domus or anyone's profile; its code (`CellView`) stays unused for now.
 
 ## 2. Leagues and seasons
 
@@ -162,6 +162,14 @@ The ludus and the gym (tribe) each have a fortress. Any member can start a build
 - **Bought with hours** (a tribe pays 3×): palus 2 h, weapon rack 2 h, brazier 2 h, water trough 3 h, dumbbells 3/6/10 h (stone, iron, bronze), pull-up bars 3/6/10 h, walls: palisade 1 h a section and a watchtower 3 h, stone wall 2 h and tower 5 h, fortified wall 3 h and tower 8 h; cypresses, stone pine, banner, amphorae, cart 1 h, statue 5 h. No effect, only looks.
 - The server checks the tiles and the hours (`buy_ground_piece()`, `build_on_ground()`, `place_built()`; supabase/updates/2026-11-27-grounds.sql).
 
+**How a piece is put down (design review 2026-11-27, `city/PaintedGround.tsx`).** One way to build, the same on every grid:
+1. Pick the piece in Build (or tap **Build** on a building in the fortress list, or on a thing by your house: the grid opens with it already picked).
+2. A ghost of it stands on the first free spot by the heart. Tap the ground to move it, or step through every free spot with ‹ › ("Spot 3 of 18"). Green with a tick fits; red, dashed, with a cross does not.
+3. The panel says what it costs, whose hours pay, and the balance before and after ("2 h from Ferrum Vincit’s hours · 10 h 40 → 8 h 40").
+4. **Build here** spends and builds. Nothing is spent on a tap on the map.
+
+Upgrades, repairs, the house's next level, gear bought in the forge and a tribe attack all ask first, with the cost and the balance before and after (`features/game/spend.ts`). A tribe attack also says it cannot be undone. Every "N h to build with" opens what hours are and how to earn them (`HoursSheet`), and the check-in card on Today shows what the last verified visit added.
+
 ### 5a. Your house
 
 Your own house (your domus) is the first thing in the City you upgrade yourself, with **your own hours**.
@@ -174,9 +182,9 @@ Your own house (your domus) is the first thing in the City you upgrade yourself,
 | 4 | Villa | 50 h |
 | 5 | Palace | 100 h |
 
-Things to build by the house, 5 h each, from house level 2: a garden (hortus), a fountain, a pergola with a vine, a household shrine (lararium) and a private training corner (palaestra). Cosmetic only, like the cell.
+Things to build by the house, 5 h each, from house level 2: a garden (hortus), a fountain, a pergola with a vine, a household shrine (lararium) and a private training corner (palaestra). Cosmetic only.
 
-**Your house is a grid too** (Matyáš, 2026-11-27; City → Your domus → Build around your house): the house (2×2) in the middle, and around it the five things above (once each) and, with your own hours, trees, statues, banners, a palus, a brazier, dumbbells, a pull-up bar, a trough, a triumphal arch (20 h) and private baths (30 h). Unlike the ludus, you may move your pieces.
+**Your house is a grid too** (Matyáš, 2026-11-27; City → Your domus → Build around your house; Domus shows only the house since the design review, and your gladiator lives in Profile → Gladiator): the house (2×2) in the middle, and around it the five things above (once each) and, with your own hours, trees, statues, banners, a palus, a brazier, dumbbells, a pull-up bar, a trough, a triumphal arch (20 h) and private baths (30 h). Unlike the ludus, you may move your pieces.
 
 ### 5b. The aqueduct (planned)
 

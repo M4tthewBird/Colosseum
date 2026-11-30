@@ -85,3 +85,27 @@ describe('pictures', () => {
     expect(rootPicture('home', 0, 4)).toBe('home-4');
   });
 });
+
+describe('spots', () => {
+  it('lists every free spot round the heart, without the one being moved', () => {
+    const { groundSpots } = jest.requireActual('./grounds');
+    expect(groundSpots('home', [], 'hortus')).toHaveLength(8);
+    expect(groundSpots('ludus', [], 'barracks').length).toBeGreaterThan(8);
+    const one = [{ id: 'p', piece: 'palus', i: 3, j: 0 }];
+    expect(
+      groundSpots('home', [], 'hortus').some(
+        (s: { i: number; j: number }) => s.i === 2 && s.j === 0,
+      ),
+    ).toBe(true);
+    expect(
+      groundSpots('ludus', one, 'brazier').some(
+        (s: { i: number; j: number }) => s.i === 3 && s.j === 0,
+      ),
+    ).toBe(false);
+    expect(
+      groundSpots('ludus', one, 'brazier', 'p').some(
+        (s: { i: number; j: number }) => s.i === 3 && s.j === 0,
+      ),
+    ).toBe(true);
+  });
+});
