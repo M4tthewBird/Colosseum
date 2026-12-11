@@ -1,4 +1,11 @@
-import { exerciseHistory, historyBests, lastTimeSets, liftsSummary, weekStats } from './stats';
+import {
+  exerciseHistory,
+  goalDates,
+  historyBests,
+  lastTimeSets,
+  liftsSummary,
+  weekStats,
+} from './stats';
 import type { Session, SetEntry } from './types';
 
 let n = 0;
@@ -61,10 +68,24 @@ describe('stats', () => {
   });
 
   it('computes this week', () => {
+    // b has one set: its volume and PR show, but it does not count toward the goal.
     const w = weekStats(all, now);
-    expect(w.workouts).toBe(1);
+    expect(w.workouts).toBe(0);
     expect(w.volumeKg).toBe(760);
     expect(w.prs).toBe(1);
+  });
+
+  it('counts a workout toward the goal from 3 working sets, warm-ups left out', () => {
+    const three = session('d', new Date(2025, 8, 29, 9), [
+      set('d', 'bench', 60, 10, 1),
+      set('d', 'bench', 60, 10, 2),
+      set('d', 'bench', 60, 10, 3),
+    ]);
+    const warm = { ...three.sets[0], warmup: true };
+    const withWarmup = { ...three, id: 'e', sets: [warm, three.sets[1], three.sets[2]] };
+    expect(weekStats([three], now).workouts).toBe(1);
+    expect(weekStats([withWarmup], now).workouts).toBe(0);
+    expect(goalDates([a, three, withWarmup])).toEqual([new Date(three.started_at)]);
   });
 
   it('lists exercise history oldest first', () => {

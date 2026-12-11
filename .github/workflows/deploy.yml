@@ -24,6 +24,11 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # Writes the route types (.expo/types) that the type check needs; it leaves tsconfig.json as is.
+      - run: npx expo customize tsconfig.json
+      - run: npx tsc --noEmit
+      - run: npx expo lint
+      - run: npx prettier --check .
       - run: npm test
       - run: npx expo export -p web
         env:

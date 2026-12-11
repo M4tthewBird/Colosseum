@@ -1,8 +1,8 @@
 /** Numbers for the post-workout summary. Pure — covered by summary.test.ts. */
+import { liftWeight } from './bodyweight';
 import { isMain } from './dropsets';
 import {
   e1rm,
-  formatKg,
   isSideSet,
   prKinds,
   repsText,
@@ -12,7 +12,7 @@ import {
   type Best,
   type PrKinds,
 } from './formulas';
-import { finished, historyBests } from './stats';
+import { countsForGoal, finished, goalDates, historyBests } from './stats';
 import { supersetLetters } from './supersets';
 import type { Session, SetEntry } from './types';
 import { comparableWorkout, type WorkoutKind } from './workoutType';
@@ -61,7 +61,8 @@ export interface WorkoutSummary {
     name: string;
     match: 'same' | 'similar';
   } | null;
-  week: { done: number; target: number; streak: number };
+  /** `counts`: whether this workout counts toward the goal (stats.countsForGoal). */
+  week: { done: number; target: number; streak: number; counts: boolean };
 }
 
 const duration = (s: Session) =>
@@ -147,9 +148,13 @@ export function buildSummary(
   const comparable = comparableWorkout({ ...session, sets: done }, earlier, musclesOf);
   const prev = comparable?.session;
 
-  const dates = finished(all).map((s) => new Date(s.started_at));
-  if (!all.some((s) => s.id === session.id && s.finished_at))
-    dates.push(new Date(session.started_at));
+  // Only workouts that count toward the goal. This one counts as finished even before it is saved.
+  const counts = countsForGoal({
+    ...session,
+    finished_at: session.finished_at ?? session.started_at,
+  });
+  const dates = goalDates(finished(all).filter((s) => s.id !== session.id));
+  if (counts) dates.push(new Date(session.started_at));
   const now = new Date(session.started_at);
   const weekStart = new Date(
     now.getFullYear(),
@@ -180,6 +185,7 @@ export function buildSummary(
       done: dates.filter((d) => d >= weekStart).length,
       target: weeklyTarget,
       streak: weekStreak(dates, weeklyTarget, now),
+      counts,
     },
   };
 }
@@ -188,13 +194,15 @@ export function buildSummary(
  * "100 × 8, 100 × 7, 97.5 × 8" (same weight collapsed: "100 kg × 8, 7, 6"), then
  * "· 2 drop sets" when there were any.
  */
-export function setsLine(all: SetEntry[]): string {
+export function setsLine(all: SetEntry[], bodyweight = false): string {
   const sets = all.filter(isMain);
   const drops = all.length - sets.length;
   const tail = drops ? ` · ${drops} drop set${drops === 1 ? '' : 's'}` : '';
   if (sets.length && sets.every((s) => s.weight_kg === sets[0].weight_kg))
-    return `${formatKg(sets[0].weight_kg)} kg × ${sets.map(repsText).join(', ')}${tail}`;
-  return sets.map((s) => `${formatKg(s.weight_kg)} × ${repsText(s)}`).join(', ') + tail;
+    return `${liftWeight(sets[0].weight_kg, bodyweight, true)} × ${sets.map(repsText).join(', ')}${tail}`;
+  return (
+    sets.map((s) => `${liftWeight(s.weight_kg, bodyweight)} × ${repsText(s)}`).join(', ') + tail
+  );
 }
 
 /**

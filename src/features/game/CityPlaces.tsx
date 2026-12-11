@@ -131,7 +131,9 @@ export function DomusScreen() {
           left={<Swords size={18} color={colors.accent} strokeWidth={2.2} />}
           title="Your gladiator"
           subtitle="Style, gear and rank"
-          onPress={() => router.navigate({ pathname: '/profile', params: { section: 'gladiator' } })}
+          onPress={() =>
+            router.navigate({ pathname: '/profile', params: { section: 'gladiator' } })
+          }
         />
       </ListGroup>
     </Screen>

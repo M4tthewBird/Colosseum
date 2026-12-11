@@ -18,6 +18,7 @@ import { DENARII, XP } from '@/lib/game/config';
 import { nextRank } from '@/lib/game/levels';
 import { styleDef } from '@/lib/game/styles';
 import { weekStreak } from '@/lib/formulas';
+import { goalDates } from '@/lib/stats';
 import { weeklyTarget } from '@/lib/programs';
 import { useActiveProgram, useFinishedSessions } from '@/features/training/hooks';
 import { colors, tabular, type } from '@/theme/tokens';
@@ -34,14 +35,7 @@ export function GladiatorView() {
   const glad = useGladiator().data;
   const sessions = useFinishedSessions();
   const target = weeklyTarget(useActiveProgram());
-  const streak = useMemo(
-    () =>
-      weekStreak(
-        sessions.map((s) => new Date(s.started_at)),
-        target,
-      ),
-    [sessions, target],
-  );
+  const streak = useMemo(() => weekStreak(goalDates(sessions), target), [sessions, target]);
 
   return (
     <View style={{ gap: 14 }}>

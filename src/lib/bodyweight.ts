@@ -6,6 +6,7 @@
  * because a workout's volume is shared. Pure — see bodyweight.test.ts.
  */
 import { toLocalDate } from './dates';
+import { formatKg } from './formulas';
 import type { Session } from './types';
 
 type Log = { logged_on: string; weight_kg: number };
@@ -57,6 +58,16 @@ export const BODYWEIGHT_LIFTS = new Set([
 
 export function isBodyweightLift(name: string | null | undefined): boolean {
   return !!name && BODYWEIGHT_LIFTS.has(name);
+}
+
+/**
+ * A set's weight as text. For a bodyweight lift it is the extra weight, so "+10" or "BW" (none),
+ * never the bodyweight itself: "+10 kg" and "BW" with `unit`.
+ */
+export function liftWeight(kg: number, bodyweight: boolean, unit = false): string {
+  if (bodyweight && !(kg > 0)) return 'BW';
+  const n = (bodyweight ? '+' : '') + formatKg(kg);
+  return unit ? `${n} kg` : n;
 }
 
 /**

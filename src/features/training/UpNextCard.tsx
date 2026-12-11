@@ -60,10 +60,8 @@ export function UpNextCard({ variant }: { variant: 'today' | 'workouts' }) {
   const names = day.exercises
     .slice()
     .sort((a, b) => a.position - b.position)
-    .map((e, i) => {
-      const n = exercises[e.exercise_id]?.name ?? 'Exercise';
-      return i === 0 ? n : n.charAt(0).toLowerCase() + n.slice(1);
-    });
+    // Names are Title Case ("Overhead Press", "EZ Bar Curl"), so they stay as they are.
+    .map((e) => exercises[e.exercise_id]?.name ?? 'Exercise');
   const minutes = estimateMinutes(day.exercises);
   const count = day.exercises.length;
 

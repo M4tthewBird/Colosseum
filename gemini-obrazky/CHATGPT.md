@@ -1,6 +1,6 @@
 # Obrázky cviků v ChatGPT
 
-Zbývá **9 obrázků** v 1 dávkách po 15. Soubor se po každém importu přegeneruje jen se zbývajícími cviky.
+Zbývá **9 obrázků** v 1 dávce po 15. Soubor se po každém importu přegeneruje jen se zbývajícími cviky.
 
 Postup je stejný jako u Gemini.
 

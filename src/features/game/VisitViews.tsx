@@ -161,7 +161,13 @@ function LastVisit({ visit, game }: { visit: GymVisit; game: boolean }) {
 
 const styles = StyleSheet.create({
   card: { gap: 12, padding: 16 },
-  earned: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 32, alignSelf: 'flex-start' },
+  earned: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    minHeight: 32,
+    alignSelf: 'flex-start',
+  },
   head: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   icon: {
     width: 40,

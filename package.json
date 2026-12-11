@@ -37,6 +37,7 @@
     "zustand": "^5.0.15"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.5.17",
     "@types/jest": "^29.5.14",
     "@types/qrcode": "1.5.5",
     "@types/react": "~19.2.2",
@@ -56,7 +57,7 @@
     "ios": "expo start --ios",
     "lint": "expo lint",
     "typecheck": "tsc --noEmit",
-    "test": "jest",
+    "test": "node --experimental-vm-modules --disable-warning=ExperimentalWarning node_modules/jest/bin/jest.js",
     "export:web": "expo export -p web",
     "format": "prettier --write .",
     "images": "node scripts/exercise-images.mjs",

@@ -37,7 +37,7 @@ import { formatKg, formatVolume, weekStreak } from '@/lib/formulas';
 import { weeklyTarget } from '@/lib/programs';
 import { currentBreak, durationText } from '@/lib/progress';
 import { deloadAdvice } from '@/lib/progression';
-import { weekStats } from '@/lib/stats';
+import { goalDates, weekStats } from '@/lib/stats';
 import { useData } from '@/stores/data';
 import { colors, type } from '@/theme/tokens';
 
@@ -47,14 +47,7 @@ export default function Today() {
   const program = useActiveProgram();
   const target = weeklyTarget(program);
   const week = useMemo(() => weekStats(sessions), [sessions]);
-  const streak = useMemo(
-    () =>
-      weekStreak(
-        sessions.map((s) => new Date(s.started_at)),
-        target,
-      ),
-    [sessions, target],
-  );
+  const streak = useMemo(() => weekStreak(goalDates(sessions), target), [sessions, target]);
   const deload = useMemo(() => deloadAdvice(sessions), [sessions]);
   const away = useMemo(() => currentBreak(sessions), [sessions]);
   const ranks = useLeaderboard('friends', 'volume', 'week');

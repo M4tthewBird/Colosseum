@@ -285,7 +285,10 @@ function CountryMap({ width, mine }: { width: number; mine: string }) {
           const own = c.gyms.some((g) => g.id === mine);
           const on = c === sel;
           const n = c.gyms.length;
-          const names = c.gyms.slice(0, 3).map((g) => g.name).join(', ');
+          const names = c.gyms
+            .slice(0, 3)
+            .map((g) => g.name)
+            .join(', ');
           return (
             <Pressable
               key={c.gyms[0].id}
@@ -293,7 +296,9 @@ function CountryMap({ width, mine }: { width: number; mine: string }) {
               accessibilityRole="button"
               accessibilityState={{ selected: on }}
               accessibilityLabel={
-                n === 1 ? label(c.gyms[0]) : `${n} gyms: ${names}${n > 3 ? ` and ${n - 3} more` : ''}`
+                n === 1
+                  ? label(c.gyms[0])
+                  : `${n} gyms: ${names}${n > 3 ? ` and ${n - 3} more` : ''}`
               }
               style={[styles.gymHit, { left: c.x - 22, top: c.y - 22 }]}
             >
@@ -309,11 +314,7 @@ function CountryMap({ width, mine }: { width: number; mine: string }) {
               >
                 {n > 1 ? (
                   <Text
-                    style={[
-                      styles.gymCountText,
-                      tabular,
-                      { color: own || on ? '#FFFFFF' : INK },
-                    ]}
+                    style={[styles.gymCountText, tabular, { color: own || on ? '#FFFFFF' : INK }]}
                   >
                     {n}
                   </Text>

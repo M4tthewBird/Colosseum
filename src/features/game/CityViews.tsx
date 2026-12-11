@@ -119,12 +119,12 @@ export function ForgeScreen() {
       if (!ok) return;
     }
     buy.mutate(
-        { item: g, wallet },
-        {
-          onSuccess: () => toast(`${g.name} bought and on`),
-          onError: (e) => toast(e.message),
-        },
-      );
+      { item: g, wallet },
+      {
+        onSuccess: () => toast(`${g.name} bought and on`),
+        onError: (e) => toast(e.message),
+      },
+    );
   };
 
   return (

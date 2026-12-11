@@ -1,6 +1,6 @@
 # Obrázky cviků v Gemini
 
-Hotovo **128 z 152**. Zbývá 24 obrázků v 2 dávkách po 15.
+Hotovo **143 z 152**. Zbývá 9 obrázků v 1 dávce po 15.
 Tenhle soubor i dávky se po každém importu přegenerují jen se zbývajícími cviky.
 
 ## Co je v téhle složce
@@ -40,5 +40,4 @@ Tenhle soubor i dávky se po každém importu přegenerují jen se zbývajícím
 
 | Soubor | Počet | Cviky |
 | --- | --- | --- |
-| [davka-01.txt](davky/davka-01.txt) | 15 | Leg Curl, Lat Pulldown, Seated Cable Row, Hammer Curl, Good Morning, Behind the Back Cuffed Cable Lateral Raise, Reverse Pec Deck, Reverse Cable Crossover, Pendulum Squat, Dumbbell Fly, Neutral Grip Lat Pulldown, Cross Body One Arm Lat Pulldown, Neutral Grip Pull Up, Smith Machine JM Press, JM Press |
-| [davka-02.txt](davky/davka-02.txt) | 9 | Cable Curl, Inverse Zottman Curl, Flat Bench Dumbbell Curl, Cable Pull Through, Machine Decline Chest Press, Machine Triceps Extension, Machine Hip Adduction, Reverse Hyperextension, Reverse Hack Squat |
+| [davka-01.txt](davky/davka-01.txt) | 9 | Leg Curl, Good Morning, Behind the Back Cuffed Cable Lateral Raise, Neutral Grip Pull Up, JM Press, Flat Bench Dumbbell Curl, Machine Decline Chest Press, Machine Triceps Extension, Reverse Hack Squat |

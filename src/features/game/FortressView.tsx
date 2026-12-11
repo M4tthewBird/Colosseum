@@ -256,7 +256,9 @@ export function FortressView({
       </View>
       {busy ? (
         <Text style={[type.small, { textAlign: 'center' }]}>
-          {busy.target_level ? `${buildingDef(busy.building).name} is being built (level ${busy.target_level}${busy.ready_at ? ` in ${timeLeftText(busy.ready_at, new Date(now))}` : ''}). One building at a time.` : 'One building at a time.'}
+          {busy.target_level
+            ? `${buildingDef(busy.building).name} is being built (level ${busy.target_level}${busy.ready_at ? ` in ${timeLeftText(busy.ready_at, new Date(now))}` : ''}). One building at a time.`
+            : 'One building at a time.'}
         </Text>
       ) : null}
       {extra}

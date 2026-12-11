@@ -189,6 +189,9 @@ describe('PR kinds', () => {
   it('needs history', () => {
     expect(prKinds(200, 1, undefined)).toEqual({ weight: false, e1rm: false });
   });
+  it('a heavier weight with no reps is not a PR', () => {
+    expect(prKinds(200, 0, best)).toEqual({ weight: false, e1rm: false });
+  });
   it('labels them', () => {
     expect(prLabel(100, 7, { weight: false, e1rm: true })).toBe('1RM PR · ≈ 123.5 kg');
   });

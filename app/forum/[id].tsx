@@ -25,10 +25,9 @@ import { PostCard } from '@/features/forum/ForumViews';
 import { SPORT_ICONS } from '@/features/running/sportIcons';
 import { CommentActions } from '@/features/social/CommentActions';
 import { askToReport } from '@/features/social/report';
-import { isBodyweightLift } from '@/lib/bodyweight';
+import { isBodyweightLift, liftWeight } from '@/lib/bodyweight';
 import { distanceText, paceLabel, paceText, SPORT } from '@/lib/cardio';
 import { timeAgo } from '@/lib/dates';
-import { formatKg } from '@/lib/formulas';
 import type { ForumCardio, ForumSet, ForumWorkout } from '@/lib/forum';
 import { formatRunTime } from '@/lib/running';
 import { useData } from '@/stores/data';
@@ -40,7 +39,7 @@ import { colors, tabular, type } from '@/theme/tokens';
  * extra weight: "+10 × 8", "BW × 8" (the author's bodyweight is private).
  */
 function setsText(sets: ForumSet[], bodyweight = false): string {
-  const kg = (n: number) => (!bodyweight ? formatKg(n) : n > 0 ? `+${formatKg(n)}` : 'BW');
+  const kg = (n: number) => liftWeight(n, bodyweight);
   return sets
     .map(
       (s) =>

@@ -12,6 +12,7 @@ import { musclesLabel } from '@/features/exercises/ExercisePicker';
 import { FavoriteButton } from '@/features/exercises/FavoriteButton';
 import { useFinishedSessions } from '@/features/training/hooks';
 import { useLoader } from '@/features/workout/bodyweight';
+import { isBodyweightLift, liftWeight } from '@/lib/bodyweight';
 import { shortDate } from '@/lib/dates';
 import { formatKg, repsText } from '@/lib/formulas';
 import { exerciseHistory } from '@/lib/stats';
@@ -24,6 +25,7 @@ export default function ExerciseDetail() {
   const ex = useData((s) => s.exercises[id]);
   const sessions = useFinishedSessions();
   const load = useLoader();
+  const bw = isBodyweightLift(ex?.name);
   const history = useMemo(() => exerciseHistory(sessions, id, load), [sessions, id, load]);
   const { width } = useWindowDimensions();
   const chartW = Math.min(width, MAX_WIDTH) - 40 - 36;
@@ -122,7 +124,7 @@ export default function ExerciseDetail() {
                   router.push({ pathname: '/session/[id]', params: { id: h.sessionId } })
                 }
               >
-                {h.sets.map((s) => `${formatKg(s.weight_kg)}×${repsText(s)}`).join('  ')}
+                {h.sets.map((s) => `${liftWeight(s.weight_kg, bw)}×${repsText(s)}`).join('  ')}
               </Text>
             </Glass>
           ))}

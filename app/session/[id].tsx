@@ -12,9 +12,10 @@ import { RunDetail } from '@/features/running/RunViews';
 import { TogetherCard } from '@/features/together/TogetherViews';
 import { FeelRating } from '@/features/workout/FeelRating';
 import { SessionEditor } from '@/features/workout/SessionEditor';
+import { isBodyweightLift, liftWeight } from '@/lib/bodyweight';
 import { dropChain, isMain } from '@/lib/dropsets';
 import { formatDuration, shortDate, weekdayName, isoWeekday } from '@/lib/dates';
-import { formatKg, formatVolume, isSideSet, repsText, volume } from '@/lib/formulas';
+import { formatVolume, isSideSet, repsText, volume } from '@/lib/formulas';
 import { isCardio } from '@/lib/cardio';
 import { interleave, letter } from '@/lib/supersets';
 import { useData } from '@/stores/data';
@@ -129,7 +130,12 @@ export default function SessionDetail() {
                             : `Set ${x.set_number}`}
                     </Text>
                     <Text style={[type.body, tabular, { flex: 1 }]}>
-                      {formatKg(x.weight_kg)} kg × {repsText(x)}
+                      {liftWeight(
+                        x.weight_kg,
+                        isBodyweightLift(exercises[x.exercise_id]?.name),
+                        true,
+                      )}{' '}
+                      × {repsText(x)}
                       {isSideSet(x) ? <Text style={type.small}> L/R</Text> : null}
                       {x.failure ? <Text style={type.small}> · to failure</Text> : null}
                     </Text>

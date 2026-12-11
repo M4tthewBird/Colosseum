@@ -1,6 +1,7 @@
 /** Derived training stats from sessions. Pure functions — covered by stats.test.ts. */
 import { addDays, isInWeek, startOfWeek } from './dates';
 import { bestsByExercise, e1rm, roundHalf, volume, type Best } from './formulas';
+import { qualifies } from './game/engine';
 import type { Session, SetEntry } from './types';
 
 export function finished(sessions: Session[]): Session[] {
@@ -36,16 +37,30 @@ export function lastTimeSets(
 }
 
 export interface WeekStats {
+  /** Workouts that count toward the goal (countsForGoal). */
   workouts: number;
   volumeKg: number;
   prs: number;
+}
+
+/**
+ * A workout that counts toward the weekly goal and the week streak: the same rule as XP, so a
+ * finished workout with 3+ working sets, or a run, ride or swim long enough to count.
+ */
+export function countsForGoal(s: Session): boolean {
+  return qualifies(s);
+}
+
+/** Start dates of the workouts that count toward the weekly goal (countsForGoal). */
+export function goalDates(sessions: Session[]): Date[] {
+  return sessions.filter(countsForGoal).map((s) => new Date(s.started_at));
 }
 
 export function weekStats(sessions: Session[], now: Date = new Date()): WeekStats {
   const ws = startOfWeek(now);
   const inWeek = finished(sessions).filter((s) => isInWeek(new Date(s.started_at), ws));
   return {
-    workouts: inWeek.length,
+    workouts: inWeek.filter(countsForGoal).length,
     volumeKg: inWeek.reduce((sum, s) => sum + volume(s.sets), 0),
     prs: inWeek.reduce((sum, s) => sum + s.pr_count, 0),
   };

@@ -10,16 +10,16 @@ import { PaintedGround } from '@/features/game/city/PaintedGround';
 import { useData } from '@/stores/data';
 
 export default function Ground() {
-  const { kind, id, place } = useLocalSearchParams<{ kind?: string; id?: string; place?: string }>();
+  const { kind, id, place } = useLocalSearchParams<{
+    kind?: string;
+    id?: string;
+    place?: string;
+  }>();
   const k = kind === 'gym' || kind === 'home' ? kind : 'ludus';
   const ludus = useMyLudus().data;
   const homeGym = useData((s) => s.profile?.home_gym_id ?? null);
   const own = k === 'ludus' ? (ludus?.id ?? null) : k === 'gym' ? homeGym : null;
   return (
-    <PaintedGround
-      kind={k}
-      id={k === 'home' ? null : (id ?? own)}
-      initialPlace={place ?? null}
-    />
+    <PaintedGround kind={k} id={k === 'home' ? null : (id ?? own)} initialPlace={place ?? null} />
   );
 }

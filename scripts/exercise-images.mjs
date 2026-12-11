@@ -139,6 +139,11 @@ Make image 1 now.`;
 const singleText = (e) =>
   `Exercise illustration for a fitness app: ${e.name}. Pose: ${pose(e)}. Helmet: ${helmet(e)}.\n${STYLE}\nThe attached image is the exact style reference (use the helmet named here).`;
 
+/** Czech plural: 1 obrázek, 2–4 obrázky, 5 and more (or 0) obrázků. */
+function cz(n, one, few, many) {
+  return n === 1 ? one : n >= 2 && n <= 4 ? few : many;
+}
+
 function writeKit() {
   const all = catalog();
   const todo = missing();
@@ -182,7 +187,7 @@ function writeKit() {
     path.join(kit, 'NAVOD.md'),
     `# Obrázky cviků v Gemini
 
-Hotovo **${all.length - todo.length} z ${all.length}**. Zbývá ${todo.length} obrázků v ${batches.length} dávkách po ${BATCH}.
+Hotovo **${all.length - todo.length} z ${all.length}**. Zbývá ${todo.length} ${cz(todo.length, 'obrázek', 'obrázky', 'obrázků')} v ${batches.length} ${cz(batches.length, 'dávce', 'dávkách', 'dávkách')} po ${BATCH}.
 Tenhle soubor i dávky se po každém importu přegenerují jen se zbývajícími cviky.
 
 ## Co je v téhle složce
@@ -231,7 +236,7 @@ ${list}
     path.join(kit, 'CHATGPT.md'),
     `# Obrázky cviků v ChatGPT
 
-Zbývá **${todo.length} obrázků** v ${batches.length} dávkách po ${BATCH}. Soubor se po každém importu přegeneruje jen se zbývajícími cviky.
+Zbývá **${todo.length} ${cz(todo.length, 'obrázek', 'obrázky', 'obrázků')}** v ${batches.length} ${cz(batches.length, 'dávce', 'dávkách', 'dávkách')} po ${BATCH}. Soubor se po každém importu přegeneruje jen se zbývajícími cviky.
 
 Postup je stejný jako u Gemini.
 
@@ -374,6 +379,8 @@ async function toneOf(sharp, file) {
 
 async function importInbox() {
   const sharp = (await import('sharp')).default;
+  // Its file cache keeps the downloads open, and Windows then cannot move them (EBUSY).
+  sharp.cache(false);
   if (!fs.existsSync(inbox)) fs.mkdirSync(inbox, { recursive: true });
   const replace = process.argv.includes('--replace');
   const files = filesIn(inbox);
@@ -399,7 +406,9 @@ async function importInbox() {
       rows.push([f, `(skipped: ${key} already has an image)`]);
       continue;
     }
-    plan.push([f, key]);
+    // A name one or two letters off is a guess: the list below flags it to check.
+    const exact = slug(path.basename(f).replace(/\.[^.]+$/, ''));
+    plan.push([f, key, exact !== key && ALIASES[exact] !== key]);
     taken.add(key);
   }
   // Files still named by Gemini take the exercises left in the batch order, by download time.
@@ -417,7 +426,7 @@ async function importInbox() {
   }
 
   fs.mkdirSync(archive, { recursive: true });
-  for (const [f, key] of plan) {
+  for (const [f, key, guessed] of plan) {
     const out = path.join(dir, `${key}.webp`);
     const { mul, add } = await toneOf(sharp, f);
     await sharp(f)
@@ -435,7 +444,11 @@ async function importInbox() {
     const kept = path.join(archive, path.relative(inbox, f));
     fs.mkdirSync(path.dirname(kept), { recursive: true });
     fs.renameSync(f, kept);
-    rows.push([f, `${key}.webp (${Math.round(fs.statSync(out).size / 1024)} kB)`]);
+    const size = `${Math.round(fs.statSync(out).size / 1024)} kB`;
+    rows.push([
+      f,
+      `${key}.webp (${size})${guessed ? '  <- name guessed from a typo: check it' : ''}`,
+    ]);
   }
   console.log('Imported:');
   for (const [from, to] of rows) console.log(`  ${path.relative(inbox, from)}  ->  ${to}`);

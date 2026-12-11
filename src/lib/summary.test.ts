@@ -74,5 +74,20 @@ describe('workout summary', () => {
 
   it('counts the week', () => {
     expect(s.week.done).toBe(1);
+    expect(s.week.counts).toBe(true);
+  });
+
+  it('leaves workouts under 3 working sets out of the goal and the streak', () => {
+    // Last week's workout had 2 sets, so with a target of 1 the streak is this week only.
+    expect(buildSummary(now, [last, now], 1).week.streak).toBe(1);
+    const one = session('c', new Date(2025, 8, 30, 18), 5, [set('c', 'bench', 0, 60, 8)]);
+    const week = buildSummary(one, [last, now, one], 3).week;
+    expect(week.counts).toBe(false);
+    expect(week.done).toBe(1);
+  });
+
+  it('counts the workout being finished before it is saved', () => {
+    const open = { ...now, id: 'd', finished_at: null };
+    expect(buildSummary(open, [last], 3).week).toMatchObject({ done: 1, counts: true });
   });
 });

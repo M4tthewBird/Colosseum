@@ -35,7 +35,10 @@ export function housePicture(level: number): string | null {
 }
 
 const toGrid = (place?: string) =>
-  router.push({ pathname: '/city/ground', params: place ? { kind: 'home', place } : { kind: 'home' } });
+  router.push({
+    pathname: '/city/ground',
+    params: place ? { kind: 'home', place } : { kind: 'home' },
+  });
 
 export function HouseView() {
   const house = useHouse();

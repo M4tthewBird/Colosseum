@@ -7,3 +7,8 @@ supabase/
 *.md
 src/components/art/svgs.ts
 src/components/art/svgsF.ts
+# Written by scripts (catalog, maps, exercise images, painted art): regenerate them, do not format.
+src/data/exercises.json
+scripts/geo/*.json
+assets/game/painted/manifest.json
+src/features/exercises/images.ts

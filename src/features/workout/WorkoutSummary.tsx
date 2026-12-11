@@ -20,7 +20,7 @@ import { FillButton } from '@/components/Buttons';
 import { ProgressRing, ScreenGlow } from '@/components/Charts';
 import { FormField, FormGroup } from '@/components/Form';
 import { Glass, GlassCard } from '@/components/Glass';
-import { BookmarkPlus, Check, Flame, Landmark, TrendingUp } from '@/components/icons';
+import { BookmarkPlus, Check, Flame, Landmark, TrendingDown, TrendingUp } from '@/components/icons';
 import { Separator } from '@/components/List';
 import { LogoMark } from '@/components/Logo';
 import { MAX_WIDTH, useTopPadding } from '@/components/Screen';
@@ -32,11 +32,13 @@ import { useActiveProgram } from '@/features/training/hooks';
 import { formatDuration, isoWeekday, shortDate, weekdayName } from '@/lib/dates';
 import { formatKg, formatVolume, roundHalf } from '@/lib/formulas';
 import { weeklyTarget } from '@/lib/programs';
+import { isBodyweightLift } from '@/lib/bodyweight';
 import { breakBefore } from '@/lib/progress';
 import { deloadAdvice } from '@/lib/progression';
 import { finished } from '@/lib/stats';
 import { buildSummary, percentChange, setsLine, weakerSide } from '@/lib/summary';
 import { badgesFrom } from '@/lib/badges';
+import { QUALIFYING_SETS } from '@/lib/game/config';
 import { NewBadges } from '@/features/badges/BadgeViews';
 import { RewardCard } from '@/features/game/RewardCard';
 import { useMyBadges } from '@/features/badges/hooks';
@@ -143,7 +145,11 @@ export function WorkoutSummary({ sessionId }: { sessionId: string }) {
             {/* The first workout after a break is a win: no comparing it with before. */}
             {cameBack ? null : sum.previous ? (
               <View style={styles.compare}>
-                <TrendingUp size={15} color={colors.accent} strokeWidth={2.2} />
+                {sum.volumeKg < sum.previous.volumeKg ? (
+                  <TrendingDown size={15} color={colors.text2} strokeWidth={2.2} />
+                ) : (
+                  <TrendingUp size={15} color={colors.accent} strokeWidth={2.2} />
+                )}
                 <Text style={[type.small, { flex: 1 }]}>
                   Volume{' '}
                   <Text style={styles.strong}>
@@ -257,7 +263,7 @@ export function WorkoutSummary({ sessionId }: { sessionId: string }) {
                       </Text>
                     </View>
                     <Text style={[type.small, tabular]} numberOfLines={2}>
-                      {setsLine(e.sets)}
+                      {setsLine(e.sets, isBodyweightLift(exercises[e.exerciseId]?.name))}
                     </Text>
                     {weakerSide(e.sets) ? (
                       <Text style={[type.small, { color: colors.accent }]} numberOfLines={1}>
@@ -303,6 +309,12 @@ export function WorkoutSummary({ sessionId }: { sessionId: string }) {
                 </View>
               ) : (
                 <Text style={type.small}>Hit your target this week to start a streak.</Text>
+              )}
+              {sum.week.counts ? null : (
+                <Text style={type.small}>
+                  This one does not count toward your goal: log at least {QUALIFYING_SETS} working
+                  sets.
+                </Text>
               )}
             </View>
           </Glass>

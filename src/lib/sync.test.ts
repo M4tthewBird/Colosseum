@@ -5,6 +5,8 @@ type Result = { error: { message: string } | null; status: number };
 /** Decides the answer for each request, from the ids in it. */
 let answer: (ids: string[]) => Result = () => ({ error: null, status: 201 });
 const requests: string[][] = [];
+/** Every request with its table and operation, in order. */
+const mockCalls: string[] = [];
 
 jest.mock('react-native', () => ({ AppState: { addEventListener: jest.fn() } }), { virtual: true });
 jest.mock('@react-native-community/netinfo', () => ({ addEventListener: jest.fn() }), {
@@ -18,12 +20,19 @@ jest.mock('./supabase', () => ({
   isDemo: false,
   supabase: {
     auth: { getSession: async () => ({ data: { session: {} } }) },
-    from: () => ({
+    from: (table: string) => ({
       upsert: async (rows: { id: string }[]) => {
         const ids = rows.map((r) => r.id);
         requests.push(ids);
+        mockCalls.push(`${table} upsert ${ids.join(',')}`);
         return answer(ids);
       },
+      delete: () => ({
+        in: async (_column: string, ids: string[]) => {
+          mockCalls.push(`${table} delete ${ids.join(',')}`);
+          return answer(ids);
+        },
+      }),
     }),
   },
 }));
@@ -43,6 +52,7 @@ const refuse = (bad: string) => (ids: string[]) =>
 beforeEach(() => {
   useQueue.setState({ items: [], lastError: null });
   requests.length = 0;
+  mockCalls.length = 0;
   answer = () => ({ error: null, status: 201 });
   jest.spyOn(console, 'warn').mockImplementation(() => {});
   jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'] });
@@ -233,5 +243,29 @@ describe('error reports', () => {
     answer = () => ({ error: { message: 'violates row-level security policy' }, status: 403 });
     await flush();
     expect(heard).toEqual([]);
+  });
+});
+
+describe('flush order', () => {
+  it('never sends a delete as part of an upsert', async () => {
+    useQueue
+      .getState()
+      .enqueue([item('a'), { table: 'set_entries', op: 'delete', id: 'gone' }, item('c')]);
+    await flush();
+    expect(mockCalls).toEqual([
+      'set_entries upsert a',
+      'set_entries delete gone',
+      'set_entries upsert c',
+    ]);
+    expect(left()).toEqual([]);
+  });
+
+  it('makes the old program inactive before the new one becomes active', async () => {
+    useQueue.getState().enqueue([
+      { table: 'programs', op: 'upsert', id: 'new', row: { id: 'new', is_active: true } },
+      { table: 'programs', op: 'upsert', id: 'old', row: { id: 'old', is_active: false } },
+    ]);
+    await flush();
+    expect(mockCalls).toEqual(['programs upsert old', 'programs upsert new']);
   });
 });

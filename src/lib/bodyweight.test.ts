@@ -1,6 +1,13 @@
 import catalog from '@/data/exercises.json';
 
-import { BODYWEIGHT_LIFTS, bodyweightOn, isBodyweightLift, withBodyweight } from './bodyweight';
+import {
+  BODYWEIGHT_LIFTS,
+  bodyweightOn,
+  isBodyweightLift,
+  liftWeight,
+  withBodyweight,
+} from './bodyweight';
+import { setsLine } from './summary';
 import { reflagPRs } from './sessionEdit';
 import type { Session, SetEntry } from './types';
 
@@ -61,6 +68,11 @@ describe('bodyweightOn', () => {
     expect(bodyweightOn(logs, '2026-10-01')).toBe(80);
     expect(bodyweightOn([], '2026-10-01')).toBeNull();
   });
+  it('skips an empty log instead of counting it as 0 kg', () => {
+    expect(bodyweightOn([...logs, { logged_on: '2026-12-05', weight_kg: 0 }], '2026-12-10')).toBe(
+      78,
+    );
+  });
 });
 
 describe('withBodyweight', () => {
@@ -73,6 +85,16 @@ describe('withBodyweight', () => {
     const out = withBodyweight(s, isBw, () => 78);
     expect(out.sets.map((x) => x.weight_kg)).toEqual([88, 60]);
     expect(s.sets[0].weight_kg).toBe(10);
+  });
+  it('looks up the bodyweight on the local day the workout started', () => {
+    // Half past midnight locally is still the day before in UTC east of Greenwich.
+    const started = new Date(2026, 11, 10, 0, 30).toISOString();
+    const days: string[] = [];
+    withBodyweight(session([set({ id: 'a' })], started), isBw, (day) => {
+      days.push(day);
+      return 78;
+    });
+    expect(days).toEqual(['2026-12-10']);
   });
   it('leaves the session alone without a bodyweight or a bodyweight lift', () => {
     const s = session([set({ id: 'a' })]);
@@ -104,5 +126,28 @@ describe('PRs with bodyweight', () => {
     expect(loaded.sets[0].is_pr).toBe(true);
     expect(loaded.sets[0].weight_kg).toBe(5);
     expect(loaded.volume_kg).toBe(25);
+  });
+});
+
+describe('showing a bodyweight set', () => {
+  it('shows the extra weight with a plus, or BW without any', () => {
+    expect(liftWeight(10, true)).toBe('+10');
+    expect(liftWeight(2.5, true, true)).toBe('+2.5 kg');
+    expect(liftWeight(0, true)).toBe('BW');
+    expect(liftWeight(0, true, true)).toBe('BW');
+  });
+
+  it('leaves other lifts as plain kilograms', () => {
+    expect(liftWeight(0, false)).toBe('0');
+    expect(liftWeight(97.5, false, true)).toBe('97.5 kg');
+  });
+
+  it('writes the summary line without the bodyweight', () => {
+    const same = [set({ id: 'a', weight_kg: 10 }), set({ id: 'b', weight_kg: 10, reps: 6 })];
+    expect(setsLine(same, true)).toBe('+10 kg × 8, 6');
+    expect(setsLine([set({ id: 'a' }), set({ id: 'b', reps: 7 })], true)).toBe('BW × 8, 7');
+    const mixed = [set({ id: 'a', weight_kg: 0 }), set({ id: 'b', weight_kg: 5, reps: 5 })];
+    expect(setsLine(mixed, true)).toBe('BW × 8, +5 × 5');
+    expect(setsLine(same)).toBe('10 kg × 8, 6');
   });
 });
