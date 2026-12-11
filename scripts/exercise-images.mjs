@@ -27,7 +27,16 @@ const OUT = { width: 960, height: 540, quality: 72 };
 // Every image is toned to the same background and stone colour (medians of the first 53).
 const TONE = { bg: [213, 213, 210], stone: [135, 127, 119], stoneStrength: 0.7 };
 /** Have an image but go through Gemini again (add a slug to have one redone). */
-const REDO = new Set();
+const REDO = new Set([
+  // Checked 2026-12-11: the pose or the style came out wrong.
+  'leg-curl',
+  'good-morning',
+  'flat-bench-dumbbell-curl',
+  'jm-press',
+  'behind-the-back-cuffed-cable-lateral-raise',
+  'machine-triceps-extension',
+  'neutral-grip-pull-up',
+]);
 
 /** Must match exerciseSlug() in src/lib/slug.ts. */
 export function slug(name) {
@@ -70,7 +79,9 @@ const STYLE =
   'the image (or none, when the image says so), carved from the same stone. ' +
   'Every piece of equipment (bench, barbell, plates, ' +
   'dumbbells, machine, cables) is carved from the same weathered stone; plates are thick and ' +
-  'slightly irregular. Front three-quarter view at chest height, the whole body and equipment in ' +
+  'slightly irregular. Pads, seats, backrests, rollers, ropes and handles are the same stone too: ' +
+  'no leather, no fabric, no cushions, no metal. Front three-quarter view at chest height (unless the image names another ' +
+  'view), the whole body and equipment in ' +
   'frame, soft diffused studio light with a gentle contact shadow, seamless plain light grey ' +
   'background (#DEDDDC). No text, no logos, no watermark, no other people. ' +
   'Landscape 16:9 image; keep the statue and equipment within the middle 80 % of the width ' +
@@ -112,7 +123,7 @@ const batchText = (
 
 STYLE (identical for every image):
 ${STYLE}
-The attached image is the exact style reference: same stone, same statue build, same light, same background, same camera angle and distance. Only the helmet changes per image (it is named in the list).
+The attached image is the exact style reference: same stone, same statue build, same light, same background, same camera distance, and the same camera angle unless the image names another view. Only the helmet changes per image (it is named in the list).
 
 THE LIST (${list.length} images):
 ${list.map((e, i) => `${i + 1}. ${e.name}. Pose: ${pose(e)}. Helmet: ${helmet(e)}.`).join('\n')}
