@@ -69,26 +69,28 @@ export function reflagPRs(
   sessions: Session[],
   editedId: string,
   exerciseIds: Set<string>,
+  /** The weights PRs are judged by (my bodyweight on pull-ups and dips); the sets keep theirs. */
+  load: (s: Session) => Session = (s) => s,
 ): Session[] {
   const order = sessions
     .filter((s) => s.finished_at)
     .sort((a, b) => a.started_at.localeCompare(b.started_at));
   const at = order.findIndex((s) => s.id === editedId);
   if (at < 0) return [];
-  let bests = bestsByExercise(order.slice(0, at).flatMap((s) => s.sets));
+  let bests = bestsByExercise(order.slice(0, at).flatMap((s) => load(s).sets));
   const out: Session[] = [];
   for (const s of order.slice(at)) {
     const ordered = [...s.sets].sort(
       (a, b) => a.exercise_position - b.exercise_position || a.set_number - b.set_number,
     );
-    const flags = markPRs(ordered, bests);
+    const flags = markPRs(load({ ...s, sets: ordered }).sets, bests);
     let changed = false;
     const sets = ordered.map((x, i) => {
       if (!exerciseIds.has(x.exercise_id) || x.is_pr === flags[i]) return x;
       changed = true;
       return { ...x, is_pr: flags[i] };
     });
-    bests = merged(bests, bestsByExercise(s.sets));
+    bests = merged(bests, bestsByExercise(load(s).sets));
     if (s.id === editedId) out.push(withTotals({ ...s, sets }));
     else if (changed) out.push({ ...s, sets, pr_count: prCount(sets) });
   }

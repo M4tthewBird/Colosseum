@@ -1,4 +1,4 @@
-/** Forum pieces: a post card and the sheet that shares a finished workout. */
+/** Forum pieces: a post card and the sheet that shares a finished workout, run, ride or swim. */
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
@@ -12,7 +12,10 @@ import { LikeHeart } from '@/features/arena/MyGym';
 import { timeAgo } from '@/lib/dates';
 import { isNetworkError } from '@/lib/errors';
 import { formatVolume } from '@/lib/formulas';
-import { postSummary, snapshotOf } from '@/lib/forum';
+import { SPORT_ICONS } from '@/features/running/sportIcons';
+import { distanceText, paceText, SPORT } from '@/lib/cardio';
+import { cardioSnapshotOf, postSummary, snapshotOf, type ForumCardio } from '@/lib/forum';
+import { formatRunTime } from '@/lib/running';
 import { muscleVector, workoutKind } from '@/lib/workoutType';
 import { useData } from '@/stores/data';
 import { toast } from '@/stores/ui';
@@ -51,9 +54,10 @@ export function PostCard({ post, lines = 3 }: { post: ForumPost; lines?: number 
         </View>
         <View style={styles.meta}>
           {w.kind ? <Tag text={w.kind} /> : null}
-          <Text style={type.small}>
-            {postSummary(w)} · {formatVolume(w.volume_kg)}
-            {w.duration_min ? ` · ${w.duration_min} min` : ''}
+          <Text style={[type.small, w.cardio && tabular]}>
+            {w.cardio
+              ? postSummary(w)
+              : `${postSummary(w)} · ${formatVolume(w.volume_kg)}${w.duration_min ? ` · ${w.duration_min} min` : ''}`}
           </Text>
         </View>
       </Pressable>
@@ -109,9 +113,15 @@ export function ShareSheet({
   const [body, setBody] = useState('');
   if (!session) return null;
 
+  const cardio = cardioSnapshotOf(session);
   const post = () => {
-    const kind = workoutKind(muscleVector(session.sets, (id) => exercises[id]?.muscles ?? []));
-    const workout = snapshotOf(session, exercises, kind);
+    const workout =
+      cardio ??
+      snapshotOf(
+        session,
+        exercises,
+        workoutKind(muscleVector(session.sets, (id) => exercises[id]?.muscles ?? [])),
+      );
     create.mutate(
       { title: title.trim() || session.name, body: body.trim(), workout, sessionId },
       {
@@ -145,7 +155,15 @@ export function ShareSheet({
           value={title}
           onChangeText={setTitle}
           maxLength={80}
-          placeholder="e.g. Machine leg day"
+          placeholder={
+            cardio
+              ? {
+                  run: 'e.g. Easy 5 k by the river',
+                  ride: 'e.g. Hills before work',
+                  swim: 'e.g. Morning laps',
+                }[cardio.cardio!.sport]
+              : 'e.g. Machine leg day'
+          }
         />
         <FormField
           label="Text"
@@ -156,7 +174,13 @@ export function ShareSheet({
           placeholder="How it went, tips… (optional)"
         />
       </FormGroup>
-      <FieldHint text="Your friends and people from your home gym can see the exercises, sets and weights, comment and copy the workout. How it felt and your body data stay private." />
+      <FieldHint
+        text={
+          cardio
+            ? 'Your friends and people from your home gym can see the distance, time, pace, where and the elevation, and comment. Your heart rate, your note and your body data stay private.'
+            : 'Your friends and people from your home gym can see the exercises, sets and weights, comment and copy the workout. How it felt and your body data stay private.'
+        }
+      />
     </Sheet>
   );
 }
@@ -234,7 +258,7 @@ export function ForumRail({ posts }: { posts: ForumPost[] }) {
           </View>
           <Text style={[type.bodyStrong, { textAlign: 'center' }]}>Open the Forum</Text>
           <Text style={[type.small, { textAlign: 'center' }]}>
-            Filter by Push, Legs, Upper and more
+            Filter by Push, Legs, Run and more
           </Text>
           <ChevronRight size={18} color={colors.accent} strokeWidth={2.6} />
         </Glass>
@@ -273,6 +297,7 @@ function RailCard({ post, width }: { post: ForumPost; width: number }) {
           {post.title}
         </Text>
         <View style={styles.railList}>
+          {w.cardio ? <CardioRows cardio={w.cardio} /> : null}
           {shown.map((e, i) => (
             <View key={`${e.exercise_id}-${i}`} style={styles.railRow}>
               <Text style={[type.caption, { flex: 1, color: colors.text }]} numberOfLines={1}>
@@ -289,10 +314,36 @@ function RailCard({ post, width }: { post: ForumPost; width: number }) {
           <Avatar name={post.user.display_name} url={post.user.avatar_url} size={26} />
           <Text style={[type.small, { flex: 1 }]} numberOfLines={1}>
             <Text style={{ color: colors.text, fontWeight: '600' }}>{post.user.display_name}</Text>{' '}
-            · {timeAgo(post.created_at)} · {formatVolume(w.volume_kg)}
+            · {timeAgo(post.created_at)}
+            {w.cardio ? '' : ` · ${formatVolume(w.volume_kg)}`}
           </Text>
         </View>
       </Glass>
     </Pressable>
+  );
+}
+
+/** A shared run, ride or swim on the rail: distance, time and pace, with the sport's icon. */
+function CardioRows({ cardio }: { cardio: ForumCardio }) {
+  const { sport, distance_m: d, duration_s: t } = cardio;
+  const Icon = SPORT_ICONS[sport];
+  const rows: [string, string][] = [
+    ['Distance', distanceText(sport, d)],
+    ['Time', formatRunTime(t)],
+    [sport === 'ride' ? 'Speed' : 'Pace', paceText(sport, d, t)],
+  ];
+  return (
+    <>
+      <View style={styles.railRow}>
+        <Icon size={14} color={colors.accent} strokeWidth={2} />
+        <Text style={[type.caption, { color: colors.text }]}>{SPORT[sport].title}</Text>
+      </View>
+      {rows.map(([label, value]) => (
+        <View key={label} style={styles.railRow}>
+          <Text style={[type.caption, { flex: 1, color: colors.text }]}>{label}</Text>
+          <Text style={[type.caption, tabular]}>{value}</Text>
+        </View>
+      ))}
+    </>
   );
 }

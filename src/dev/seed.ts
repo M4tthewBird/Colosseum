@@ -518,6 +518,27 @@ export const DEMO_FORUM = [
     ]),
   },
   {
+    user: 'jakub',
+    title: 'First 10 k under 50 minutes',
+    body: 'Negative split by the river. Kept it easy for 5 k, then pushed.',
+    minutesAgo: 60 * 5,
+    likes: 9,
+    workout: {
+      name: 'Run',
+      kind: 'Run',
+      duration_min: 49,
+      volume_kg: 0,
+      exercises: [],
+      cardio: {
+        sport: 'run' as const,
+        distance_m: 10000,
+        duration_s: 49 * 60 + 12,
+        place: 'outdoor' as const,
+        elevation_m: 35,
+      },
+    },
+  },
+  {
     user: 'filip',
     title: 'Machine leg day, easy on the back',
     body: 'Hack squat and leg press instead of barbell squats this block. Quads were on fire.',

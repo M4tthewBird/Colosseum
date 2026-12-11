@@ -29,6 +29,7 @@ import {
   swapExercise,
   type Summary,
 } from '@/features/workout/actions';
+import { useLoader } from '@/features/workout/bodyweight';
 import { MachineWeightSheet } from '@/features/workout/MachineWeight';
 import { WorkoutSummary } from '@/features/workout/WorkoutSummary';
 import { ExercisePage, SupersetPage } from '@/features/workout/WorkoutPages';
@@ -95,9 +96,10 @@ function ActiveWorkout({
   const pager = useRef<ScrollView>(null);
 
   const ordered = useMemo(() => [...plan].sort((a, b) => a.position - b.position), [plan]);
+  const load = useLoader();
   const bests = useMemo(
-    () => historyBests(Object.values(allSessions), session.id),
-    [allSessions, session.id],
+    () => historyBests(Object.values(allSessions).map(load), session.id),
+    [allSessions, session.id, load],
   );
   const groups = useMemo(() => groupPlan(ordered), [ordered]);
   // What usually comes next in workouts like this one.

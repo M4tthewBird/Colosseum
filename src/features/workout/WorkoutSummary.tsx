@@ -46,6 +46,7 @@ import { toast, useUi } from '@/stores/ui';
 import { dur, ease, easeIn, useReducedMotion } from '@/theme/motion';
 import { accentA, colors, tabular, type } from '@/theme/tokens';
 import { saveSessionAsWorkout } from './actions';
+import { useLoader } from './bodyweight';
 import { FeelRating } from './FeelRating';
 import { ProgressCard } from './ProgressCard';
 
@@ -64,6 +65,7 @@ export function WorkoutSummary({ sessionId }: { sessionId: string }) {
   const programs = useData((s) => s.programs);
   const program = useActiveProgram();
   const session = sessions[sessionId];
+  const load = useLoader();
   const [saving, setSaving] = useState(false);
   const [sharing, setSharing] = useState(false);
   // The last set's PR toast would cover the laurel; the summary tells the story now.
@@ -77,9 +79,10 @@ export function WorkoutSummary({ sessionId }: { sessionId: string }) {
             Object.values(sessions),
             weeklyTarget(program),
             (id) => exercises[id]?.muscles ?? [],
+            load,
           )
         : null,
-    [session, sessions, program, exercises],
+    [session, sessions, program, exercises, load],
   );
   const deload = useMemo(() => deloadAdvice(finished(Object.values(sessions))), [sessions]);
   const cameBack = useMemo(

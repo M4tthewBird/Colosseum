@@ -21,12 +21,15 @@ export const SET_GRID = {
 };
 const SIDES_WIDTH = SET_GRID.side * 2 + SET_GRID.sideGap;
 
-export function SetHeader({ sides }: { sides?: boolean }) {
+/** `extra`: a pull-up or a dip, where the kg column is the weight on top of your bodyweight. */
+export function SetHeader({ sides, extra }: { sides?: boolean; extra?: boolean }) {
   return (
     <View style={[styles.row, styles.header]}>
       <Text style={[styles.head, { width: SET_GRID.n }]}>Set</Text>
       <Text style={[styles.head, { flex: 1 }]}>Last time</Text>
-      <Text style={[styles.head, { width: SET_GRID.kg, textAlign: 'center' }]}>kg</Text>
+      <Text style={[styles.head, { width: SET_GRID.kg, textAlign: 'center' }]}>
+        {extra ? '+kg' : 'kg'}
+      </Text>
       {sides ? (
         <View style={{ width: SIDES_WIDTH, flexDirection: 'row', gap: SET_GRID.sideGap }}>
           <Text style={[styles.head, styles.sideHead]}>Left</Text>
@@ -56,6 +59,7 @@ export const SetRow = memo(function SetRow({
   readOnly,
   label,
   onMenu,
+  bodyweight,
 }: {
   set: SetEntry;
   last: string;
@@ -63,6 +67,11 @@ export const SetRow = memo(function SetRow({
   /** Shown instead of the set number, e.g. "A1" / "B1" in a superset. */
   label?: string;
   onMenu?: (set: SetEntry) => void;
+  /**
+   * Set for a pull-up or a dip: the kg box is the extra weight and, while empty, shows my
+   * bodyweight in grey (`kg`, null before the first weigh-in).
+   */
+  bodyweight?: { kg: number | null };
 }) {
   const [kg, setKg] = useState(set.weight_kg ? formatKg(set.weight_kg) : '');
   const [reps, setReps] = useState(set.reps ? String(set.reps) : '');
@@ -118,12 +127,16 @@ export const SetRow = memo(function SetRow({
         {set.is_pr ? <Text style={styles.pr}> · PR</Text> : null}
       </Text>
       <TextInput
-        accessibilityLabel={`Set ${n} weight in kilograms`}
+        accessibilityLabel={
+          bodyweight
+            ? `Set ${n} extra weight in kilograms, on top of your bodyweight`
+            : `Set ${n} weight in kilograms`
+        }
         value={kg}
         editable={!readOnly}
         keyboardType="decimal-pad"
         selectTextOnFocus
-        placeholder="0"
+        placeholder={bodyweight ? (bodyweight.kg ? formatKg(bodyweight.kg) : 'BW') : '0'}
         placeholderTextColor={colors.text3}
         onChangeText={(t) => {
           const v = parseNumber(t);

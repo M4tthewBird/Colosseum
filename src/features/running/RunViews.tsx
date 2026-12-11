@@ -3,13 +3,14 @@
  * of a sport (its own screen in Workouts) and every sport's bests on Profile → Lifts.
  */
 import { router } from 'expo-router';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { FillButton } from '@/components/Buttons';
 import { GlassCard } from '@/components/Glass';
-import { Pencil, Trash2 } from '@/components/icons';
+import { Landmark, Pencil, Trash2 } from '@/components/icons';
 import { ListGroup, ListRow, SectionHeader } from '@/components/List';
+import { ShareSheet } from '@/features/forum/ForumViews';
 import { RewardCard } from '@/features/game/RewardCard';
 import {
   asCardio,
@@ -47,6 +48,7 @@ export function useCardio(sport?: Sport): CardioLike[] {
 /** The body of the session screen for a run, ride or swim. `fresh`: just logged, so the reward leads. */
 export function RunDetail({ session, fresh }: { session: Session; fresh?: boolean }) {
   const deleteSession = useData((s) => s.deleteSession);
+  const [sharing, setSharing] = useState(false);
   const sport = sportOf(session) ?? 'run';
   const info = SPORT[sport];
   const list = useCardio(sport);
@@ -122,6 +124,12 @@ export function RunDetail({ session, fresh }: { session: Session; fresh?: boolea
       ) : null}
       {!fresh ? <RewardCard sessionId={session.id} /> : null}
 
+      {distance > 0 && duration > 0 ? (
+        <FillButton label="Share on the Forum" icon={Landmark} onPress={() => setSharing(true)} />
+      ) : null}
+      {sharing ? (
+        <ShareSheet sessionId={session.id} visible onClose={() => setSharing(false)} />
+      ) : null}
       <FillButton
         label={`Edit ${noun}`}
         icon={Pencil}

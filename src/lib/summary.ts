@@ -72,7 +72,11 @@ export function buildSummary(
   all: Session[],
   weeklyTarget: number,
   musclesOf: (exerciseId: string) => string[] = () => [],
+  /** The weights for bests and PRs (my bodyweight on pull-ups and dips); volume keeps the sets'. */
+  load: (s: Session) => Session = (s) => s,
 ): WorkoutSummary {
+  const lifted = new Map(load(session).sets.map((s) => [s.id, s.weight_kg]));
+  const weightOf = (s: SetEntry) => lifted.get(s.id) ?? s.weight_kg;
   // Warm-ups are logged but left out of every number here.
   const done = session.sets
     .filter((x) => x.done && !x.warmup)
@@ -84,8 +88,8 @@ export function buildSummary(
   const exercises: ExerciseLine[] = [...byPos.values()].map((sets) => {
     const top = sets.reduce(
       (b, s) => {
-        const est = e1rm(s.weight_kg, s.reps);
-        return est > b.e1rm ? { weight: s.weight_kg, reps: s.reps, e1rm: est } : b;
+        const est = e1rm(weightOf(s), s.reps);
+        return est > b.e1rm ? { weight: weightOf(s), reps: s.reps, e1rm: est } : b;
       },
       { weight: 0, reps: 0, e1rm: 0 },
     );
@@ -103,21 +107,21 @@ export function buildSummary(
   exercises.forEach((e, i) => (e.superset = letters[i]));
 
   // PRs: per exercise, the best set against everything before this workout.
-  const history = historyBests(all, session.id);
+  const history = historyBests(all.map(load), session.id);
   const prs: PrLine[] = [];
   for (const line of exercises) {
     const before = history[line.exerciseId];
     if (!before) continue;
     let best: PrLine | null = null;
     for (const s of line.sets) {
-      const kinds = prKinds(s.weight_kg, s.reps, before);
+      const kinds = prKinds(weightOf(s), s.reps, before);
       if (!kinds.weight && !kinds.e1rm) continue;
-      const est = e1rm(s.weight_kg, s.reps);
+      const est = e1rm(weightOf(s), s.reps);
       if (!best || est > best.e1rm)
         best = {
           exerciseId: line.exerciseId,
           kinds,
-          weight: s.weight_kg,
+          weight: weightOf(s),
           reps: s.reps,
           e1rm: est,
           before,
@@ -126,10 +130,10 @@ export function buildSummary(
     if (best) {
       // Report every kind beaten by any set of this exercise.
       for (const s of line.sets) {
-        const k = prKinds(s.weight_kg, s.reps, before);
+        const k = prKinds(weightOf(s), s.reps, before);
         best.kinds = { weight: best.kinds.weight || k.weight, e1rm: best.kinds.e1rm || k.e1rm };
-        if (k.weight && s.weight_kg > best.weight) {
-          best.weight = s.weight_kg;
+        if (k.weight && weightOf(s) > best.weight) {
+          best.weight = weightOf(s);
           best.reps = s.reps;
         }
       }

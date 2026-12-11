@@ -16,12 +16,15 @@ export function LiftsView({
   sessions,
   exercises,
   onPressExercise,
+  load,
 }: {
   sessions: Session[];
   exercises: Record<string, Exercise>;
   onPressExercise?: (exerciseId: string) => void;
+  /** Only on my own profile: my bodyweight added to my pull-ups and dips. */
+  load?: (s: Session) => Session;
 }) {
-  const lifts = useMemo(() => liftsSummary(sessions), [sessions]);
+  const lifts = useMemo(() => liftsSummary(sessions, undefined, load), [sessions, load]);
   const big3 = useMemo(() => {
     let total = 0;
     for (const l of lifts) {

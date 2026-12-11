@@ -1,4 +1,7 @@
-/** One Forum post: the workout with every set, likes, comments, and Copy to my workouts. */
+/**
+ * One Forum post: the workout with every set and Copy to my workouts (or a run's, ride's or swim's
+ * numbers), likes and comments.
+ */
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -19,22 +22,30 @@ import {
 } from '@/features/forum/api';
 import { copyForumWorkout } from '@/features/forum/copy';
 import { PostCard } from '@/features/forum/ForumViews';
+import { SPORT_ICONS } from '@/features/running/sportIcons';
 import { CommentActions } from '@/features/social/CommentActions';
 import { askToReport } from '@/features/social/report';
+import { isBodyweightLift } from '@/lib/bodyweight';
+import { distanceText, paceLabel, paceText, SPORT } from '@/lib/cardio';
 import { timeAgo } from '@/lib/dates';
 import { formatKg } from '@/lib/formulas';
-import type { ForumSet } from '@/lib/forum';
+import type { ForumCardio, ForumSet, ForumWorkout } from '@/lib/forum';
+import { formatRunTime } from '@/lib/running';
 import { useData } from '@/stores/data';
 import { confirm, toast } from '@/stores/ui';
 import { colors, tabular, type } from '@/theme/tokens';
 
-/** "100 × 8, 100 × 6 F ↳ 80 × 5"; per side "20 × 10/9" (left/right). */
-function setsText(sets: ForumSet[]): string {
+/**
+ * "100 × 8, 100 × 6 F ↳ 80 × 5"; per side "20 × 10/9" (left/right). A pull-up or a dip shows the
+ * extra weight: "+10 × 8", "BW × 8" (the author's bodyweight is private).
+ */
+function setsText(sets: ForumSet[], bodyweight = false): string {
+  const kg = (n: number) => (!bodyweight ? formatKg(n) : n > 0 ? `+${formatKg(n)}` : 'BW');
   return sets
     .map(
       (s) =>
-        `${formatKg(s.kg)} × ${s.sides ? s.sides.join('/') : s.reps}${s.failure ? ' F' : ''}` +
-        (s.drops ?? []).map((d) => ` ↳ ${formatKg(d.kg)} × ${d.reps}`).join(''),
+        `${kg(s.kg)} × ${s.sides ? s.sides.join('/') : s.reps}${s.failure ? ' F' : ''}` +
+        (s.drops ?? []).map((d) => ` ↳ ${kg(d.kg)} × ${d.reps}`).join(''),
     )
     .join(', ');
 }
@@ -85,27 +96,14 @@ export default function ForumPostScreen() {
       <BackLink label="Forum" fallback="/forum" />
       <PostCard post={p} lines={50} />
 
-      <FillButton label="Copy to my workouts" icon={CopyPlus} onPress={copy} />
-
-      <Glass radius={22} style={styles.card}>
-        <Text style={type.captionStrong}>{w.name}</Text>
-        {w.exercises.map((e, i) => {
-          const linked = !!e.superset && w.exercises[i - 1]?.superset === e.superset;
-          return (
-            <View key={`${e.exercise_id}-${i}`}>
-              {i > 0 && !linked ? <Separator /> : null}
-              <View style={styles.exRow}>
-                <View style={styles.exTitle}>
-                  {e.superset ? <Link size={12} color={colors.accent} strokeWidth={2.6} /> : null}
-                  <Text style={[type.bodyStrong, { flexShrink: 1 }]}>{e.name}</Text>
-                </View>
-                <Text style={[type.small, tabular]}>{setsText(e.sets)}</Text>
-              </View>
-            </View>
-          );
-        })}
-        <Text style={type.small}>F = to failure · ↳ = drop set · linked = superset</Text>
-      </Glass>
+      {w.cardio ? (
+        <CardioCard cardio={w.cardio} />
+      ) : (
+        <>
+          <FillButton label="Copy to my workouts" icon={CopyPlus} onPress={copy} />
+          <WorkoutCard workout={w} />
+        </>
+      )}
 
       <SectionHeader title="Comments" />
       {(comments.data ?? []).map((c) => (
@@ -190,8 +188,74 @@ export default function ForumPostScreen() {
   );
 }
 
+/** Every exercise of a shared workout with its sets. */
+function WorkoutCard({ workout: w }: { workout: ForumWorkout }) {
+  return (
+    <Glass radius={22} style={styles.card}>
+      <Text style={type.captionStrong}>{w.name}</Text>
+      {w.exercises.map((e, i) => {
+        const linked = !!e.superset && w.exercises[i - 1]?.superset === e.superset;
+        return (
+          <View key={`${e.exercise_id}-${i}`}>
+            {i > 0 && !linked ? <Separator /> : null}
+            <View style={styles.exRow}>
+              <View style={styles.exTitle}>
+                {e.superset ? <Link size={12} color={colors.accent} strokeWidth={2.6} /> : null}
+                <Text style={[type.bodyStrong, { flexShrink: 1 }]}>{e.name}</Text>
+              </View>
+              <Text style={[type.small, tabular]}>
+                {setsText(e.sets, isBodyweightLift(e.name))}
+              </Text>
+            </View>
+          </View>
+        );
+      })}
+      <Text style={type.small}>F = to failure · ↳ = drop set · linked = superset</Text>
+    </Glass>
+  );
+}
+
+/** A shared run, ride or swim: distance, time, pace, where and the elevation. */
+function CardioCard({ cardio }: { cardio: ForumCardio }) {
+  const { sport, distance_m: d, duration_s: t } = cardio;
+  const info = SPORT[sport];
+  const Icon = SPORT_ICONS[sport];
+  const rows: [string, string][] = [
+    ['Distance', distanceText(sport, d)],
+    ['Time', formatRunTime(t)],
+    [paceLabel(sport), paceText(sport, d, t)],
+  ];
+  const place = info.places.find((p) => p.id === cardio.place)?.label;
+  if (place) rows.push(['Where', place]);
+  if (cardio.elevation_m != null) rows.push(['Elevation gain', `${cardio.elevation_m} m`]);
+  return (
+    <Glass radius={22} style={styles.card}>
+      <View style={styles.exTitle}>
+        <Icon size={14} color={colors.accent} strokeWidth={2} />
+        <Text style={type.captionStrong}>{info.title}</Text>
+      </View>
+      {rows.map(([label, value], i) => (
+        <View key={label}>
+          {i > 0 ? <Separator /> : null}
+          <View style={styles.statRow}>
+            <Text style={type.body}>{label}</Text>
+            <Text style={[type.bodyStrong, tabular]}>{value}</Text>
+          </View>
+        </View>
+      ))}
+    </Glass>
+  );
+}
+
 const styles = StyleSheet.create({
   card: { paddingHorizontal: 16, paddingVertical: 14, gap: 4 },
+  statRow: {
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
   exRow: { paddingVertical: 8, gap: 2 },
   exTitle: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   comment: { flexDirection: 'row', gap: 10 },

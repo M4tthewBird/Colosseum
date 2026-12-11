@@ -11,6 +11,7 @@ import { ExerciseImage } from '@/features/exercises/ExerciseImage';
 import { musclesLabel } from '@/features/exercises/ExercisePicker';
 import { FavoriteButton } from '@/features/exercises/FavoriteButton';
 import { useFinishedSessions } from '@/features/training/hooks';
+import { useLoader } from '@/features/workout/bodyweight';
 import { shortDate } from '@/lib/dates';
 import { formatKg, repsText } from '@/lib/formulas';
 import { exerciseHistory } from '@/lib/stats';
@@ -22,7 +23,8 @@ export default function ExerciseDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const ex = useData((s) => s.exercises[id]);
   const sessions = useFinishedSessions();
-  const history = useMemo(() => exerciseHistory(sessions, id), [sessions, id]);
+  const load = useLoader();
+  const history = useMemo(() => exerciseHistory(sessions, id, load), [sessions, id, load]);
   const { width } = useWindowDimensions();
   const chartW = Math.min(width, MAX_WIDTH) - 40 - 36;
 

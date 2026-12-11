@@ -1,4 +1,4 @@
-import { copyExercises, postSummary, snapshotOf } from './forum';
+import { cardioSnapshotOf, copyExercises, postSummary, snapshotOf } from './forum';
 import type { Session, SetEntry } from './types';
 
 const set = (p: Partial<SetEntry> & { id: string }): SetEntry => ({
@@ -82,5 +82,52 @@ describe('forum snapshot', () => {
     expect(ex[0].superset_id).toBeNull();
     expect(ex[1].superset_id).toBe(ex[2].superset_id);
     expect(ex[1].superset_id).not.toBe('x');
+  });
+});
+
+describe('forum cardio snapshot', () => {
+  const cardio = (p: Partial<Session>): Session => ({
+    ...session,
+    sets: [],
+    name: 'Run',
+    kind: 'run',
+    distance_m: 5200,
+    duration_s: 1600,
+    run_place: 'outdoor',
+    elevation_m: 40,
+    avg_hr: 150,
+    notes: { run: 'private note' },
+    ...p,
+  });
+
+  it('keeps distance, time and place but not heart rate or notes', () => {
+    const w = cardioSnapshotOf(cardio({}))!;
+    expect(w.kind).toBe('Run');
+    expect(w.exercises).toEqual([]);
+    expect(w.duration_min).toBe(27);
+    expect(w.cardio).toEqual({
+      sport: 'run',
+      distance_m: 5200,
+      duration_s: 1600,
+      place: 'outdoor',
+      elevation_m: 40,
+    });
+    expect(JSON.stringify(w)).not.toContain('150');
+    expect(JSON.stringify(w)).not.toContain('private');
+  });
+
+  it('summarises each sport', () => {
+    expect(postSummary(cardioSnapshotOf(cardio({}))!)).toBe('5.2 km · 26:40 · 5:08 /km');
+    expect(
+      postSummary(cardioSnapshotOf(cardio({ kind: 'ride', distance_m: 40000, duration_s: 4800 }))!),
+    ).toBe('40 km · 1:20:00 · 30.0 km/h');
+    expect(
+      postSummary(cardioSnapshotOf(cardio({ kind: 'swim', distance_m: 1500, duration_s: 1680 }))!),
+    ).toBe('1500 m · 28:00 · 1:52 /100 m');
+  });
+
+  it('skips a lifting session or one without distance', () => {
+    expect(cardioSnapshotOf(session)).toBeNull();
+    expect(cardioSnapshotOf(cardio({ distance_m: null }))).toBeNull();
   });
 });

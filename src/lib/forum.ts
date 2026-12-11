@@ -2,9 +2,11 @@
  * Forum posts carry a snapshot of the workout (exercises, sets, totals), so anyone can read and
  * copy it without access to the author's own rows. Pure — covered by forum.test.ts.
  */
+import { distanceText, paceText, SPORT, sportOf, type Sport } from './cardio';
 import { isMain, withDrops } from './dropsets';
 import { isSideSet, volume } from './formulas';
-import type { ProgramExercise, Session } from './types';
+import { formatRunTime } from './running';
+import type { ProgramExercise, RunPlace, Session } from './types';
 
 export interface ForumSet {
   kg: number;
@@ -30,9 +32,39 @@ export interface ForumWorkout {
   name: string;
   duration_min: number;
   volume_kg: number;
-  /** "Push", "Legs", "Upper"… */
+  /** "Push", "Legs", "Upper"…; "Run", "Ride" or "Swim" for cardio. */
   kind: string | null;
   exercises: ForumExercise[];
+  /** Set for a run, ride or swim (then `exercises` is empty). Heart rate and notes stay private. */
+  cardio?: ForumCardio;
+}
+
+export interface ForumCardio {
+  sport: Sport;
+  distance_m: number;
+  duration_s: number;
+  place: RunPlace | null;
+  elevation_m: number | null;
+}
+
+/** A finished run, ride or swim: distance, time, where, elevation. */
+export function cardioSnapshotOf(session: Session): ForumWorkout | null {
+  const sport = sportOf(session);
+  if (!sport || !session.distance_m || !session.duration_s) return null;
+  return {
+    name: session.name,
+    duration_min: Math.round(session.duration_s / 60),
+    volume_kg: 0,
+    kind: SPORT[sport].name,
+    exercises: [],
+    cardio: {
+      sport,
+      distance_m: session.distance_m,
+      duration_s: session.duration_s,
+      place: session.run_place ?? null,
+      elevation_m: session.elevation_m ?? null,
+    },
+  };
 }
 
 /** The done sets of a finished workout, grouped per exercise in order. */
@@ -112,8 +144,12 @@ export function copyExercises(
     });
 }
 
-/** "6 exercises · 18 sets" */
+/** "6 exercises · 18 sets"; a run "5.2 km · 26:40 · 5:08 /km". */
 export function postSummary(w: ForumWorkout): string {
+  if (w.cardio) {
+    const { sport, distance_m: d, duration_s: t } = w.cardio;
+    return `${distanceText(sport, d)} · ${formatRunTime(t)} · ${paceText(sport, d, t)}`;
+  }
   const sets = w.exercises.reduce((n, e) => n + e.sets.length, 0);
   const ex = w.exercises.length;
   return `${ex} exercise${ex === 1 ? '' : 's'} · ${sets} set${sets === 1 ? '' : 's'}`;

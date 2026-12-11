@@ -9,11 +9,14 @@ import { useForumPosts } from '@/features/forum/api';
 import { PostCard } from '@/features/forum/ForumViews';
 import { TourTarget } from '@/features/onboarding/TourTarget';
 import { useFriends } from '@/features/social/api';
+import { SPORT, SPORTS } from '@/lib/cardio';
 import { WORKOUT_KINDS } from '@/lib/workoutType';
 import { useData } from '@/stores/data';
 import { type } from '@/theme/tokens';
 
-/** The Forum: workouts shared by friends or by people of my home gym, newest first. */
+const SPORT_PLURAL: Record<string, string> = { Run: 'No runs', Ride: 'No rides', Swim: 'No swims' };
+
+/** The Forum: workouts, runs, rides and swims shared by friends or my home gym, newest first. */
 export default function Forum() {
   const [scope, setScope] = useState<'friends' | 'gym'>('friends');
   const [kind, setKind] = useState<string | null>(null);
@@ -27,14 +30,14 @@ export default function Forum() {
       ? { title: 'No home gym', text: 'Choose your home gym in Settings to see its Forum.' }
       : kind
         ? {
-            title: `No ${kind === 'Full body' ? 'full body' : kind} workouts`,
+            title: SPORT_PLURAL[kind] ?? `No ${kind === 'Full body' ? 'full body' : kind} workouts`,
             text: 'Try another kind.',
           }
         : scope === 'friends' && friendIds.length === 0
           ? { title: 'No friends yet', text: 'Add friends in the Arena to see what they share.' }
           : {
               title: 'Nothing shared yet',
-              text: 'Finish a workout and tap Share on the Forum to post the first one.',
+              text: 'Finish a workout, run, ride or swim and tap Share on the Forum to post the first one.',
             };
 
   return (
@@ -65,7 +68,7 @@ export default function Forum() {
       >
         <View style={{ width: 12 }} />
         <Chip label="All" selected={!kind} onPress={() => setKind(null)} />
-        {WORKOUT_KINDS.map((k) => (
+        {[...WORKOUT_KINDS, ...SPORTS.map((s) => SPORT[s].name)].map((k) => (
           <Chip key={k} label={k} selected={kind === k} onPress={() => setKind(k)} />
         ))}
         <View style={{ width: 12 }} />

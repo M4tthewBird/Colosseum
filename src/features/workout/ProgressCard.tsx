@@ -9,6 +9,7 @@ import { breakBefore, changeText, durationText, gainText, workoutProgress } from
 import type { Session } from '@/lib/types';
 import { useData } from '@/stores/data';
 import { colors, tabular, type } from '@/theme/tokens';
+import { useLoader } from './bodyweight';
 
 const SHOWN = 3;
 
@@ -23,7 +24,12 @@ export function ProgressCard({
   const sessions = useData((s) => s.sessions);
   const exercises = useData((s) => s.exercises);
   const all = useMemo(() => Object.values(sessions), [sessions]);
-  const progress = useMemo(() => workoutProgress(session, all), [session, all]);
+  const load = useLoader();
+  // Pull-ups and dips with my bodyweight, so a lighter belt at a heavier me still reads right.
+  const progress = useMemo(
+    () => workoutProgress(load(session), all.map(load)),
+    [session, all, load],
+  );
   const away = useMemo(() => breakBefore(session, all), [session, all]);
   const name = (id: string) => exercises[id]?.name ?? 'Exercise';
   const { recent, sinceFirst } = progress;

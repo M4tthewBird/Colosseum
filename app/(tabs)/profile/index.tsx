@@ -22,6 +22,7 @@ import { LiftsView } from '@/features/profile/LiftsView';
 import { RunningBests } from '@/features/running/RunViews';
 import { useGym } from '@/features/social/api';
 import { useFinishedSessions } from '@/features/training/hooks';
+import { useLoader } from '@/features/workout/bodyweight';
 import { useData } from '@/stores/data';
 import { type } from '@/theme/tokens';
 
@@ -33,6 +34,7 @@ export default function Profile() {
   const profile = useData((s) => s.profile);
   const exercises = useData((s) => s.exercises);
   const sessions = useFinishedSessions();
+  const load = useLoader();
   const gym = useGym(profile?.home_gym_id);
   // ?section=badges (What's new → Show me) opens a section, also when Profile is already open.
   const { section } = useLocalSearchParams<{ section?: string }>();
@@ -116,6 +118,7 @@ export default function Profile() {
           <LiftsView
             sessions={sessions}
             exercises={exercises}
+            load={load}
             onPressExercise={(id) =>
               router.push({ pathname: '/profile/exercise/[id]', params: { id } })
             }

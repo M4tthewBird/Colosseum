@@ -8,6 +8,7 @@ import { Info, Layers, Link, Repeat, Unlink, X } from '@/components/icons';
 import { ExerciseImage } from '@/features/exercises/ExerciseImage';
 import { FavoriteButton } from '@/features/exercises/FavoriteButton';
 import { musclesLabel } from '@/features/exercises/ExercisePicker';
+import { isBodyweightLift } from '@/lib/bodyweight';
 import { dropChain, isMain, withDrops } from '@/lib/dropsets';
 import { isMachine } from '@/lib/exerciseName';
 import {
@@ -39,6 +40,8 @@ import {
   removeSet,
   unlinkSuperset,
 } from './actions';
+import { useBodyweightToday } from './bodyweight';
+import { BodyweightNote } from './BodyweightNote';
 import { ExerciseNote } from './ExerciseNote';
 import { MachineWeight } from './MachineWeight';
 import { NextSuggestion } from './NextSuggestion';
@@ -55,7 +58,16 @@ interface PageProps {
   onSwap: (position: number) => void;
 }
 
-const lastLabel = (l?: SetEntry) => (l ? `${formatKg(l.weight_kg)} × ${repsText(l)}` : '—');
+/** "80 × 8"; for a pull-up or a dip the extra weight: "+10 × 8", or "BW × 8" with none. */
+const lastLabel = (l?: SetEntry, bodyweight = false) => {
+  if (!l) return '—';
+  const kg = !bodyweight
+    ? formatKg(l.weight_kg)
+    : l.weight_kg > 0
+      ? `+${formatKg(l.weight_kg)}`
+      : 'BW';
+  return `${kg} × ${repsText(l)}`;
+};
 
 async function askRemove(p: PlannedExercise, name: string) {
   const ok = await confirm({
@@ -148,6 +160,9 @@ export function ExercisePage({
   const name = ex?.name ?? 'Exercise';
   const hasMachineWeight = useData((s) => s.exercisePrefs[p.exercise_id]?.machine_kg != null);
   const [menu, setMenu] = useState<SetEntry | null>(null);
+  const bwToday = useBodyweightToday();
+  const bwLift = isBodyweightLift(name);
+  const bodyweight = bwLift ? { kg: bwToday } : undefined;
   const sets = session.sets
     .filter((s) => s.exercise_position === p.position)
     .sort((a, b) => a.set_number - b.set_number);
@@ -186,17 +201,19 @@ export function ExercisePage({
       </GlassCard>
 
       <Glass radius={22} style={styles.table}>
-        <SetHeader sides={sets.some(isSideSet)} />
+        {bwLift ? <BodyweightNote kg={bwToday} /> : null}
+        <SetHeader sides={sets.some(isSideSet)} extra={bwLift} />
         {withDrops(sets).map(({ set, drops }) => (
           <Fragment key={set.id}>
             <SetRow
               set={set}
-              last={set.warmup ? 'Warm-up' : lastLabel(last[workIndex.get(set.id) ?? -1])}
+              last={set.warmup ? 'Warm-up' : lastLabel(last[workIndex.get(set.id) ?? -1], bwLift)}
               label={set.warmup ? 'W' : undefined}
               onMenu={setMenu}
+              bodyweight={bodyweight}
             />
             {drops.map((d) => (
-              <SetRow key={d.id} set={d} last="" onMenu={setMenu} />
+              <SetRow key={d.id} set={d} last="" onMenu={setMenu} bodyweight={bodyweight} />
             ))}
           </Fragment>
         ))}
@@ -263,6 +280,10 @@ export function SupersetPage({
   );
   const id = group[0].superset;
   const first = exercises[group[0].exercise_id];
+  const bwToday = useBodyweightToday();
+  const bwAt = (exerciseId: string) => isBodyweightLift(exercises[exerciseId]?.name);
+  const bwLifts = group.filter((p) => bwAt(p.exercise_id));
+  const bodyweightOf = (s: SetEntry) => (bwAt(s.exercise_id) ? { kg: bwToday } : undefined);
 
   return (
     <>
@@ -323,7 +344,8 @@ export function SupersetPage({
       </GlassCard>
 
       <Glass radius={22} style={styles.table}>
-        <SetHeader sides={all.some(isSideSet)} />
+        {bwLifts.length ? <BodyweightNote kg={bwToday} /> : null}
+        <SetHeader sides={all.some(isSideSet)} extra={bwLifts.length === group.length} />
         {sets.map((s, i) => {
           const prev = s.warmup ? undefined : lastBy.get(s.exercise_position)?.[s.set_number - 1];
           // A line after each round: A1 B1 | A2 B2.
@@ -333,12 +355,13 @@ export function SupersetPage({
             <View key={s.id} style={[{ gap: 4 }, roundEnd ? styles.roundLine : undefined]}>
               <SetRow
                 set={s}
-                last={s.warmup ? 'Warm-up' : lastLabel(prev)}
+                last={s.warmup ? 'Warm-up' : lastLabel(prev, bwAt(s.exercise_id))}
                 label={labelOf(s)}
                 onMenu={setMenu}
+                bodyweight={bodyweightOf(s)}
               />
               {dropChain(all, s.id).map((d) => (
-                <SetRow key={d.id} set={d} last="" onMenu={setMenu} />
+                <SetRow key={d.id} set={d} last="" onMenu={setMenu} bodyweight={bodyweightOf(d)} />
               ))}
             </View>
           );

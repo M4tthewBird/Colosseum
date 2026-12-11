@@ -8,6 +8,16 @@ import type { Release } from '@/lib/changelog';
 
 export const CHANGELOG: Release[] = [
   {
+    id: '2026-12-11',
+    date: '2026-12-11',
+    title: 'Share runs, rides and swims',
+    items: [
+      'Pull-ups, chin-ups, muscle-ups and dips count your bodyweight: the kg box shows it in grey, 0 means just you, and whatever you type is the extra weight from a belt or a vest. Your records, 1RM and progress count bodyweight + extra. Friends, the Forum and the Arena only ever see the extra weight.',
+      'Share a run, ride or swim on the Forum: open it and tap Share on the Forum. Friends and your gym see the distance, time, pace, where and the elevation; your heart rate and your note stay private.',
+      'Filter the Forum by Run, Ride or Swim.',
+    ],
+  },
+  {
     id: '2026-11-30',
     date: '2026-11-30',
     title: 'Safer building, clearer hours',

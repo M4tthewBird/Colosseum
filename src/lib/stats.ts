@@ -77,14 +77,22 @@ export interface ExerciseSession {
   hasPr: boolean;
 }
 
-/** Sessions containing this exercise, oldest first. */
-export function exerciseHistory(sessions: Session[], exerciseId: string): ExerciseSession[] {
+const isWorkOf = (exerciseId: string) => (x: SetEntry) =>
+  x.exercise_id === exerciseId && x.done && !x.warmup;
+
+/**
+ * Sessions containing this exercise, oldest first. `load` gives the weights the best set is
+ * judged by (my bodyweight on pull-ups and dips); `sets` stay as logged.
+ */
+export function exerciseHistory(
+  sessions: Session[],
+  exerciseId: string,
+  load: (s: Session) => Session = (s) => s,
+): ExerciseSession[] {
   const out: ExerciseSession[] = [];
   for (const s of finished(sessions).reverse()) {
-    const sets = s.sets
-      .filter((x) => x.exercise_id === exerciseId && x.done && !x.warmup)
-      .sort((a, b) => a.set_number - b.set_number);
-    const best = bestSetOf(sets);
+    const sets = s.sets.filter(isWorkOf(exerciseId)).sort((a, b) => a.set_number - b.set_number);
+    const best = bestSetOf(load(s).sets.filter(isWorkOf(exerciseId)));
     if (best)
       out.push({
         sessionId: s.id,
@@ -107,14 +115,18 @@ export interface LiftSummary {
   lastDate: string;
 }
 
-export function liftsSummary(sessions: Session[], now: Date = new Date()): LiftSummary[] {
+export function liftsSummary(
+  sessions: Session[],
+  now: Date = new Date(),
+  load: (s: Session) => Session = (s) => s,
+): LiftSummary[] {
   const ids = new Set(
     finished(sessions).flatMap((s) => s.sets.filter((x) => x.done).map((x) => x.exercise_id)),
   );
   const since = addDays(now, -84).toISOString();
   const out: LiftSummary[] = [];
   for (const id of ids) {
-    const hist = exerciseHistory(sessions, id);
+    const hist = exerciseHistory(sessions, id, load);
     if (hist.length === 0) continue;
     const best = hist.reduce((b, h) => (h.best.e1rm > b.e1rm ? h.best : b), hist[0].best);
     const recent = hist.filter((h) => h.date >= since);

@@ -28,6 +28,7 @@ import { isWarmup, isWork, WARMUP_REST, warmupPlan } from '@/lib/warmups';
 import { staleWorkoutEnd } from '@/lib/workoutLimits';
 import { useData } from '@/stores/data';
 import { usePrefs } from '@/stores/prefs';
+import { currentLoader } from './bodyweight';
 import { toast } from '@/stores/ui';
 import { useWorkout, type PlannedExercise } from '@/stores/workout';
 
@@ -174,13 +175,15 @@ export function resumeWorkout() {
 }
 
 function put(next: Session) {
-  // Recompute PR flags for the whole session in order.
-  const all = Object.values(useData.getState().sessions);
+  // Recompute PR flags for the whole session in order. Pull-ups and dips count my bodyweight
+  // too; only the flags come from those numbers, the sets keep the extra weight.
+  const load = currentLoader();
+  const all = Object.values(useData.getState().sessions).map(load);
   const bests = historyBests(all, next.id);
   const ordered = [...next.sets].sort(
     (a, b) => a.exercise_position - b.exercise_position || a.set_number - b.set_number,
   );
-  const flags = markPRs(ordered, bests);
+  const flags = markPRs(load({ ...next, sets: ordered }).sets, bests);
   const prIds = new Set(ordered.filter((_, i) => flags[i]).map((s) => s.id));
   const sets = ordered.map((s) =>
     s.is_pr === prIds.has(s.id) ? s : { ...s, is_pr: prIds.has(s.id) },
@@ -276,7 +279,8 @@ export function toggleSet(setId: string) {
   const after = sets.find((x) => x.id === setId);
   if (after?.is_pr) {
     feedback(true);
-    toast(prLabel(after.weight_kg, after.reps, setPrKinds(s.id, sets, after)), true);
+    const lifted = currentLoader()({ ...s, sets }).sets.find((x) => x.id === setId) ?? after;
+    toast(prLabel(lifted.weight_kg, lifted.reps, setPrKinds(s.id, sets, after)), true);
   }
 }
 
@@ -413,9 +417,15 @@ export function removeWarmup(setId: string) {
 }
 
 /** Kind of PR for one set: against history plus the earlier done sets of this workout. */
-export function setPrKinds(sessionId: string, sets: SetEntry[], set: SetEntry) {
-  const history = historyBests(Object.values(useData.getState().sessions), sessionId);
-  const earlier = sets.filter(
+export function setPrKinds(sessionId: string, sets: SetEntry[], raw: SetEntry) {
+  const load = currentLoader();
+  const { sessions } = useData.getState();
+  const history = historyBests(Object.values(sessions).map(load), sessionId);
+  // With my bodyweight on pull-ups and dips, like the PR flags.
+  const own = sessions[sessionId];
+  const loaded = own ? load({ ...own, sets }).sets : sets;
+  const set = loaded.find((x) => x.id === raw.id) ?? raw;
+  const earlier = loaded.filter(
     (x) =>
       x.done &&
       x.exercise_id === set.exercise_id &&
@@ -676,7 +686,7 @@ export function saveEditedSession(next: Session) {
     [...(sessions[next.id]?.sets ?? []), ...next.sets].map((x) => x.exercise_id),
   );
   const all = Object.values({ ...sessions, [next.id]: next });
-  for (const s of reflagPRs(all, next.id, touched)) putSession(s);
+  for (const s of reflagPRs(all, next.id, touched, currentLoader())) putSession(s);
 }
 
 /**

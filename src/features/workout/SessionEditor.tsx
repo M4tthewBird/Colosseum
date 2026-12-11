@@ -9,6 +9,7 @@ import { FillButton } from '@/components/Buttons';
 import { FieldHint } from '@/components/Form';
 import { Glass } from '@/components/Glass';
 import { Plus, X } from '@/components/icons';
+import { isBodyweightLift } from '@/lib/bodyweight';
 import { clampWeight, formatKg, isSideSet, parseNumber, sideReps } from '@/lib/formulas';
 import { dropChain, isMain } from '@/lib/dropsets';
 import { addEditedSet, hasEmptySet, removeEditedSet } from '@/lib/sessionEdit';
@@ -59,6 +60,7 @@ export function SessionEditor({ session, onClose }: { session: Session; onClose:
                 <EditRow
                   key={x.id}
                   set={x}
+                  extra={isBodyweightLift(exercises[x.exercise_id]?.name)}
                   onChange={patch}
                   onRemove={() => change((list) => removeEditedSet(list, x.id))}
                 />
@@ -86,10 +88,13 @@ export function SessionEditor({ session, onClose }: { session: Session; onClose:
 
 function EditRow({
   set,
+  extra,
   onChange,
   onRemove,
 }: {
   set: SetEntry;
+  /** A pull-up or a dip: the weight is what was added to the bodyweight. */
+  extra?: boolean;
   onChange: (id: string, change: Partial<SetEntry>) => void;
   onRemove: () => void;
 }) {
@@ -114,11 +119,15 @@ function EditRow({
     <View style={styles.row}>
       <Text style={[styles.num, { width: 22 }]}>{label}</Text>
       <TextInput
-        accessibilityLabel={`${name} weight in kilograms`}
+        accessibilityLabel={
+          extra
+            ? `${name} extra weight in kilograms, on top of your bodyweight`
+            : `${name} weight in kilograms`
+        }
         value={kg}
         keyboardType="decimal-pad"
         selectTextOnFocus
-        placeholder="0"
+        placeholder={extra ? 'BW' : '0'}
         placeholderTextColor={colors.text3}
         onChangeText={(t) => {
           const v = parseNumber(t);
@@ -128,7 +137,7 @@ function EditRow({
         }}
         style={[styles.input, tabular, { width: SET_GRID.kg }]}
       />
-      <Text style={styles.unit}>kg</Text>
+      <Text style={styles.unit}>{extra ? '+kg' : 'kg'}</Text>
       {sides ? (
         <>
           {repsBox(set.left_reps ?? 0, 'reps, left side', SET_GRID.side, (n) =>
