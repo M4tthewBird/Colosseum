@@ -5,7 +5,7 @@
  * again later. Data is never dropped without the user deciding to.
  */
 import NetInfo from '@react-native-community/netinfo';
-import { AppState } from 'react-native';
+import { AppState, Platform } from 'react-native';
 
 import { PK, useQueue, type QueueItem, type SyncTable } from '@/stores/queue';
 import { isServer } from './storage';
@@ -216,6 +216,10 @@ export function retrySync(): Promise<void> {
 /** Starts the online/offline listeners. Call once from the root layout. */
 export function startSync(): () => void {
   if (isDemo || isServer) return () => {};
+  // On the web NetInfo also checks the internet with a request to "/" of the domain, which on
+  // GitHub Pages is not this app (404), so it asked again every 5 s for as long as the app was
+  // open. Syncing only needs isConnected (the browser's online state), so that check is off.
+  if (Platform.OS === 'web') NetInfo.configure({ reachabilityShouldRun: () => false });
   const unsubNet = NetInfo.addEventListener((state) => {
     const was = online;
     online = state.isConnected !== false;
