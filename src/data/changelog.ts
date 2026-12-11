@@ -15,6 +15,7 @@ export const CHANGELOG: Release[] = [
       'Pull-ups, chin-ups, muscle-ups and dips count your bodyweight: the kg box shows it in grey, 0 means just you, and whatever you type is the extra weight from a belt or a vest. Your records, 1RM and progress count bodyweight + extra. Friends, the Forum and the Arena only ever see the extra weight.',
       'Share a run, ride or swim on the Forum: open it and tap Share on the Forum. Friends and your gym see the distance, time, pace, where and the elevation; your heart rate and your note stay private.',
       'Filter the Forum by Run, Ride or Swim.',
+      'Brno gets a painted map of its real streets in City → Map: every gym stands where it really is, with its territory around it.',
       'Your history, workout summary and shared posts show pull-ups and dips as +10 kg × 8, or BW × 8 with no extra weight.',
       'The Up next card writes exercise names the way they are, like Overhead Press, instead of overhead Press.',
       'When a workout has less volume than last time, the summary shows a downward arrow.',

@@ -11,6 +11,7 @@ import Svg, { Circle, Ellipse, G, Line, Path, Rect, Text as SvgText } from 'reac
 
 import { ArtStage, FortressArt, GladiatorArt, StyleArt } from '@/components/art/Art';
 import { PAINTED_MAPS } from '@/components/art/painted';
+import { normalizeCity } from '@/lib/cities';
 import { DEMO_CITY } from '@/dev/seed';
 import { isDemo, supabase } from '@/lib/supabase';
 import { FillButton, Tap } from '@/components/Buttons';
@@ -40,6 +41,7 @@ import {
   countdownText,
   distanceKm,
   placeGyms,
+  placeOnFrame,
   revengeUntil,
   tribeSpoils,
   tribeWarPhase,
@@ -176,6 +178,7 @@ export function MapScreen() {
                 selected={sel?.id ?? null}
                 shown={shown}
                 onPick={setPicked}
+                painting={paintingOf(gym.city)}
               />
             ) : null}
           </View>
@@ -355,6 +358,145 @@ function CountryMap({ width, mine }: { width: number; mine: string }) {
 const PARCH = paper;
 const INK = ink;
 
+type PaintedMap = (typeof PAINTED_MAPS)[string];
+
+/** Cities painted with their real streets (gemini-obrazky/hra, scripts/geo/maps.mjs). */
+const CITY_PAINTINGS: Record<string, string> = { brno: 'map-brno' };
+
+/** The painted map of a city, when there is one. */
+function paintingOf(city: string | null | undefined): PaintedMap | undefined {
+  const id = city ? CITY_PAINTINGS[normalizeCity(city)] : undefined;
+  return id ? PAINTED_MAPS[id] : undefined;
+}
+
+/**
+ * A label on the city map. On a painted map it gets a white outline (drawn first, under the
+ * letters), so it stays readable on the busy streets.
+ */
+function MapLabel({
+  x,
+  y,
+  size,
+  bold,
+  color,
+  halo,
+  text,
+}: {
+  x: number;
+  y: number;
+  size: number;
+  bold?: boolean;
+  color: string;
+  halo: boolean;
+  text: string;
+}) {
+  const common = {
+    x,
+    y,
+    fontSize: size,
+    fontWeight: bold ? ('700' as const) : undefined,
+    textAnchor: 'middle' as const,
+  };
+  return (
+    <>
+      {halo ? (
+        <SvgText
+          {...common}
+          fill="#FFFFFF"
+          stroke="#FFFFFF"
+          strokeWidth={3}
+          strokeLinejoin="round"
+          opacity={0.92}
+        >
+          {text}
+        </SvgText>
+      ) : null}
+      <SvgText {...common} fill={color}>
+        {text}
+      </SvgText>
+    </>
+  );
+}
+
+/** The drawn parchment city, for a city without a painted map: parks, a river, roads to the middle. */
+function DrawnCity({
+  size,
+  h,
+  pts,
+  center,
+}: {
+  size: number;
+  h: number;
+  pts: { id: string; x: number; y: number }[];
+  center: { x: number; y: number };
+}) {
+  return (
+    <>
+      <Rect
+        x={1}
+        y={1}
+        width={size - 2}
+        height={h - 2}
+        rx={18}
+        fill={PARCH}
+        stroke={INK}
+        strokeWidth={1.5}
+      />
+      {/* Parks and the river, drawn the same for every city. */}
+      <Ellipse
+        cx={size * 0.22}
+        cy={h * 0.08}
+        rx={size * 0.2}
+        ry={h * 0.06}
+        fill="#C9D3A1"
+        stroke={INK}
+        strokeWidth={0.8}
+        opacity={0.8}
+      />
+      <Ellipse
+        cx={size * 0.06}
+        cy={h * 0.62}
+        rx={size * 0.07}
+        ry={h * 0.16}
+        fill="#C9D3A1"
+        stroke={INK}
+        strokeWidth={0.8}
+        opacity={0.8}
+      />
+      <Ellipse
+        cx={size * 0.95}
+        cy={h * 0.84}
+        rx={size * 0.09}
+        ry={h * 0.08}
+        fill="#C9D3A1"
+        stroke={INK}
+        strokeWidth={0.8}
+        opacity={0.8}
+      />
+      <Path
+        d={`M${size * 0.62},0 C${size * 0.58},${h * 0.3} ${size * 0.68},${h * 0.5} ${size * 0.6},${h * 0.7} S${size * 0.5},${h * 0.92} ${size * 0.54},${h}`}
+        fill="none"
+        stroke="#8FB0C2"
+        strokeWidth={5}
+        strokeLinecap="round"
+      />
+      {/* Roads to the middle. */}
+      {pts.map((p) => (
+        <Line
+          key={`r${p.id}`}
+          x1={p.x}
+          y1={p.y}
+          x2={center.x}
+          y2={center.y}
+          stroke="#D6C7A1"
+          strokeWidth={3}
+          opacity={0.7}
+        />
+      ))}
+    </>
+  );
+}
+
 function CityMap({
   size,
   tribes,
@@ -363,6 +505,7 @@ function CityMap({
   selected,
   shown,
   onPick,
+  painting,
 }: {
   size: number;
   tribes: CityTribeRow[];
@@ -371,9 +514,15 @@ function CityMap({
   selected: string | null;
   shown: (t: CityTribeRow) => boolean;
   onPick: (id: string) => void;
+  /** The city's painted map: gyms stand where they really are, on its real streets. */
+  painting?: PaintedMap;
 }) {
-  const h = Math.round(size * 1.06);
-  const pts = placeGyms(tribes, size).map((p) => ({ ...p, y: Math.round((p.y * h) / size) }));
+  const h = painting
+    ? Math.round((size * painting.height) / painting.width)
+    : Math.round(size * 1.06);
+  const pts = painting
+    ? placeOnFrame(tribes, painting.geo, size, h)
+    : placeGyms(tribes, size).map((p) => ({ ...p, y: Math.round((p.y * h) / size) }));
   const at = (id: string) => pts.find((p) => p.id === id);
   const center = pts.reduce((c, p) => ({ x: c.x + p.x / pts.length, y: c.y + p.y / pts.length }), {
     x: 0,
@@ -384,69 +533,18 @@ function CityMap({
   const above = (p: { id: string; x: number; y: number }) =>
     pts.some((o) => o.id !== p.id && Math.abs(o.x - p.x) < 70 && o.y > p.y && o.y - p.y < 46);
   return (
-    <View>
-      <Svg width={size} height={h}>
-        <Rect
-          x={1}
-          y={1}
-          width={size - 2}
-          height={h - 2}
-          rx={18}
-          fill={PARCH}
-          stroke={INK}
-          strokeWidth={1.5}
+    <View style={{ width: size, height: h }}>
+      {/* Both layers positioned, so the drawing stays above the painting on the web too. */}
+      {painting ? (
+        <Image
+          source={painting.image as number}
+          style={StyleSheet.absoluteFill}
+          contentFit="fill"
+          accessible={false}
         />
-        {/* Parks and the river, drawn the same for every city. */}
-        <Ellipse
-          cx={size * 0.22}
-          cy={h * 0.08}
-          rx={size * 0.2}
-          ry={h * 0.06}
-          fill="#C9D3A1"
-          stroke={INK}
-          strokeWidth={0.8}
-          opacity={0.8}
-        />
-        <Ellipse
-          cx={size * 0.06}
-          cy={h * 0.62}
-          rx={size * 0.07}
-          ry={h * 0.16}
-          fill="#C9D3A1"
-          stroke={INK}
-          strokeWidth={0.8}
-          opacity={0.8}
-        />
-        <Ellipse
-          cx={size * 0.95}
-          cy={h * 0.84}
-          rx={size * 0.09}
-          ry={h * 0.08}
-          fill="#C9D3A1"
-          stroke={INK}
-          strokeWidth={0.8}
-          opacity={0.8}
-        />
-        <Path
-          d={`M${size * 0.62},0 C${size * 0.58},${h * 0.3} ${size * 0.68},${h * 0.5} ${size * 0.6},${h * 0.7} S${size * 0.5},${h * 0.92} ${size * 0.54},${h}`}
-          fill="none"
-          stroke="#8FB0C2"
-          strokeWidth={5}
-          strokeLinecap="round"
-        />
-        {/* Roads to the middle. */}
-        {pts.map((p) => (
-          <Line
-            key={`r${p.id}`}
-            x1={p.x}
-            y1={p.y}
-            x2={center.x}
-            y2={center.y}
-            stroke="#D6C7A1"
-            strokeWidth={3}
-            opacity={0.7}
-          />
-        ))}
+      ) : null}
+      <Svg width={size} height={h} style={StyleSheet.absoluteFill}>
+        {painting ? null : <DrawnCity size={size} h={h} pts={pts} center={center} />}
         {tribes.map((t) => {
           const p = at(t.id)!;
           const own = t.id === mine;
@@ -456,9 +554,11 @@ function CityMap({
               cx={p.x}
               cy={p.y}
               r={p.r}
-              fill={own ? accentA(0.2) : 'rgba(120,108,88,0.14)'}
-              stroke={own ? colors.accent : '#8A7F6A'}
-              strokeWidth={1}
+              fill={
+                own ? accentA(0.2) : painting ? 'rgba(255,255,255,0.28)' : 'rgba(120,108,88,0.14)'
+              }
+              stroke={own ? colors.accent : painting ? INK : '#8A7F6A'}
+              strokeWidth={painting ? 1.4 : 1}
               strokeDasharray="4 3"
               opacity={shown(t) ? 1 : 0.25}
             />
@@ -544,27 +644,27 @@ function CityMap({
                 d={`M${p.x + 6},${p.y - 17} L${p.x + 14},${p.y - 14} L${p.x + 6},${p.y - 11} Z`}
                 fill={flag}
               />
-              <SvgText
+              <MapLabel
                 x={p.x}
                 y={above(p) ? p.y - 30 : p.y + 21}
-                fontSize={9.5}
-                fontWeight="700"
-                textAnchor="middle"
-                fill={own ? colors.accent : colors.text}
-              >
-                {own ? 'YOUR GYM' : t.name.toUpperCase()}
-              </SvgText>
-              <SvgText
+                size={9.5}
+                bold
+                color={own ? colors.accent : colors.text}
+                halo={!!painting}
+                text={own ? 'YOUR GYM' : t.name.toUpperCase()}
+              />
+              <MapLabel
                 x={p.x}
                 y={above(p) ? p.y - 21 : p.y + 31}
-                fontSize={8}
-                textAnchor="middle"
-                fill={colors.text2}
-              >
-                {own
-                  ? `${t.name} · lv ${t.level}`
-                  : `lv ${t.level}${war ? ' · at war' : weak ? ' · easy prey' : ''}`}
-              </SvgText>
+                size={8}
+                color={painting ? colors.text : colors.text2}
+                halo={!!painting}
+                text={
+                  own
+                    ? `${t.name} · lv ${t.level}`
+                    : `lv ${t.level}${war ? ' · at war' : weak ? ' · easy prey' : ''}`
+                }
+              />
             </G>
           );
         })}

@@ -171,6 +171,47 @@ export function placeGyms(gyms: MapGym[], size: number): MapPoint[] {
   });
 }
 
+/** A painted map's frame in degrees (assets/game/painted/manifest.json). */
+export interface GeoFrame {
+  west: number;
+  east: number;
+  south: number;
+  north: number;
+}
+
+/**
+ * Places gyms on a painted map of `width` × `height` where they really are in its frame. A gym
+ * outside the frame sits at the nearest edge, `inset` in, so its flag stays on the map; gyms
+ * without a position go on a ring around the middle, as on the drawn map.
+ */
+export function placeOnFrame(
+  gyms: MapGym[],
+  frame: GeoFrame,
+  width: number,
+  height: number,
+  inset = 18,
+): MapPoint[] {
+  const size = Math.min(width, height);
+  const clamp = (v: number, hi: number) => Math.round(Math.min(hi - inset, Math.max(inset, v)));
+  const unknown = gyms.filter((g) => g.lat == null || g.lng == null);
+  return gyms.map((g) => {
+    const r = influenceRadius(g.level, size);
+    if (g.lat != null && g.lng != null) {
+      const x = ((g.lng - frame.west) / (frame.east - frame.west)) * width;
+      const y = ((frame.north - g.lat) / (frame.north - frame.south)) * height;
+      return { id: g.id, x: clamp(x, width), y: clamp(y, height), r };
+    }
+    const a = (unknown.indexOf(g) / unknown.length) * Math.PI * 2 - Math.PI / 2;
+    const ring = unknown.length > 1 ? size * 0.32 : 0;
+    return {
+      id: g.id,
+      x: Math.round(width / 2 + Math.cos(a) * ring),
+      y: Math.round(height / 2 + Math.sin(a) * ring),
+      r,
+    };
+  });
+}
+
 /** Distance in km between two positions (haversine), one decimal. */
 export function distanceKm(
   a: { lat: number | null; lng: number | null },

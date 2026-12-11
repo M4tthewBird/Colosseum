@@ -1,6 +1,6 @@
 # Malovaná hra v Gemini
 
-Hotovo **166 z 168**. Zbývá 2 obrázků v 2 dávkách.
+Hotovo **167 z 168**. Zbývá 1 obrázek v 1 dávce.
 Tenhle soubor i dávky se po každém importu přegenerují jen se zbývajícími obrázky.
 
 Město se skládá z kousků: každá stavba stojí na vlastní parcele ve tvaru kosočtverce (1×1, 2×2 nebo 3×3 dlaždice) a appka ji položí na mřížku města tam, kam si ji hráč dá. Proto musí mít všechny stavby **stejný úhel, stejné světlo a plochou parcelu bez boků**.
@@ -19,10 +19,6 @@ Město se skládá z kousků: každá stavba stojí na vlastní parcele ve tvaru
 | `nahled-mesto.png` | Po importu: všechny stavby poskládané na mřížce. Tady je vidět, jestli k sobě sedí. |
 | `nahled-ostatni.png` | Po importu: gladiátoři, výzbroj, ligové znaky, ikony a terén. |
 | `hotove/` | Sem import přesune originály. Klidně je smaž, nebo je nech pro případ, že by se import opakoval. |
-
-## Mapy
-
-Ke každé mapě přilož vzor stylu **a její šablonu** (`sablona-cesko.png` nebo `sablona-brno.png`). Gemini musí nechat hranici přesně tam, kde je na šabloně, a stejný poměr stran (Česko 16:9, Brno čtverec). Jinak gymy na mapě nebudou na svém místě. Po importu otevři `nahled-map-cz.png` / `nahled-map-brno.png`: červená čára je skutečná hranice. Když se s namalovanou hranicí rozchází, napiš `redo, keep the outline exactly where the template has it`.
 
 ## Postup pro jednu dávku
 
@@ -59,4 +55,3 @@ Ke každé mapě přilož vzor stylu **a její šablonu** (`sablona-cesko.png` n
 | Soubor | Co | Počet | Přiložit | Obrázky |
 | --- | --- | --- | --- | --- |
 | [davka-01.txt](davky/davka-01.txt) | Hradby: kamenná a opevněná | 1 | `vzor-mesto.jpg` a `sablona-parcely.png` | Hradby 2: kamenná zeď, úsek \ |
-| [davka-02.txt](davky/davka-02.txt) | Mapa Brna | 1 | `vzor-mesto.jpg` a `sablona-brno.png` | Mapa Brna (celé město, skutečné ulice) |

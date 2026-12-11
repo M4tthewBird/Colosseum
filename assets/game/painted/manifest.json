@@ -1477,6 +1477,19 @@
    "kind": "layer",
    "file": "dressup/layer-armour_lorica.jpg",
    "rev": 1
+  },
+  "map-brno": {
+   "kind": "map",
+   "file": "maps/map-brno.webp",
+   "width": 2048,
+   "height": 2048,
+   "geo": {
+    "west": 16.528,
+    "east": 16.688,
+    "south": 49.14272,
+    "north": 49.24728
+   },
+   "rev": 2
   }
  }
 }

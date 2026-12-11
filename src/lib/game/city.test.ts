@@ -21,6 +21,7 @@ import {
   distanceKm,
   influenceRadius,
   placeGyms,
+  placeOnFrame,
   revengeUntil,
   sideGearBonus,
   tribeScore,
@@ -263,6 +264,41 @@ describe('the city map', () => {
     expect(
       placeGyms([{ id: 'a', name: 'A', lat: null, lng: null, level: 0 }], 300)[0],
     ).toMatchObject({ x: 150, y: 150 });
+  });
+  describe('on a painted map', () => {
+    // The frame of map-brno (assets/game/painted/manifest.json), drawn 400 × 400.
+    const brno = { west: 16.528, east: 16.688, south: 49.14272, north: 49.24728 };
+    const gym = (id: string, lat: number | null, lng: number | null) => ({
+      id,
+      name: id,
+      lat,
+      lng,
+      level: 1,
+    });
+    it('puts a gym where it really is', () => {
+      // Náměstí Svobody is the old town, the dot in the middle of the template.
+      const [p] = placeOnFrame([gym('svobody', 49.1951, 16.608)], brno, 400, 400);
+      expect(p).toMatchObject({ x: 200, y: 200 });
+      // Three quarters east, a little north of the middle.
+      const [q] = placeOnFrame([gym('ne', 49.2, 16.648)], brno, 400, 400);
+      expect(q.x).toBe(300);
+      expect(q.y).toBe(Math.round(((49.24728 - 49.2) / (49.24728 - 49.14272)) * 400));
+    });
+    it('keeps a gym outside the city on the edge', () => {
+      const [p] = placeOnFrame([gym('far', 49.4, 16.3)], brno, 400, 400);
+      expect(p).toMatchObject({ x: 18, y: 18 });
+      const [q] = placeOnFrame([gym('south-east', 49.0, 17.0)], brno, 400, 400);
+      expect(q).toMatchObject({ x: 382, y: 382 });
+    });
+    it('rings gyms without a position around the middle', () => {
+      const pts = placeOnFrame([gym('a', null, null), gym('b', null, null)], brno, 400, 400);
+      expect(pts[0]).toMatchObject({ x: 200, y: 200 - 128 });
+      expect(pts[1]).toMatchObject({ x: 200, y: 200 + 128 });
+      expect(placeOnFrame([gym('alone', null, null)], brno, 400, 400)[0]).toMatchObject({
+        x: 200,
+        y: 200,
+      });
+    });
   });
   it('measures distance', () => {
     expect(distanceKm({ lat: 49.19, lng: 16.6 }, { lat: 49.2, lng: 16.6 })).toBeCloseTo(1.1, 1);

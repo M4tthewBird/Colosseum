@@ -69,6 +69,12 @@ export function slug(name) {
     .replace(/^-|-$/g, '');
 }
 
+/** "1 obrázek v 1 dávce", "3 obrázky ve 2 dávkách", "5 obrázků v 4 dávkách" (Czech plurals). */
+function count(pictures, batches) {
+  const p = pictures === 1 ? 'obrázek' : pictures >= 2 && pictures <= 4 ? 'obrázky' : 'obrázků';
+  return `${pictures} ${p} v ${batches} ${batches === 1 ? 'dávce' : 'dávkách'}`;
+}
+
 // ───────────── What is done ─────────────
 
 const manifestFile = path.join(out, 'manifest.json');
@@ -76,9 +82,11 @@ function readManifest() {
   const empty = { ratio: RATIO, tile: TILE, assets: {} };
   if (!fs.existsSync(manifestFile)) return empty;
   const m = JSON.parse(fs.readFileSync(manifestFile, 'utf8'));
-  // A picture deleted by hand counts as not done.
+  // A picture deleted by hand counts as not done. Dress-up layers are the exception: their
+  // originals stay on the machine that made them (.gitignore), and the app uses the gear cut out
+  // of them (dress/), so the manifest is the record that they are done.
   for (const [id, a] of Object.entries(m.assets)) {
-    if (!fs.existsSync(path.join(out, a.file))) delete m.assets[id];
+    if (a.kind !== 'layer' && !fs.existsSync(path.join(out, a.file))) delete m.assets[id];
   }
   return { ...empty, ...m };
 }
@@ -270,7 +278,7 @@ Ke každé mapě přilož vzor stylu **a její šablonu** (\`sablona-cesko.png\`
     path.join(kit, 'NAVOD.md'),
     `# Malovaná hra v Gemini
 
-Hotovo **${done} z ${ASSETS.length}**. Zbývá ${todo.length} obrázků v ${batches.length} dávkách.
+Hotovo **${done} z ${ASSETS.length}**. Zbývá ${count(todo.length, batches.length)}.
 Tenhle soubor i dávky se po každém importu přegenerují jen se zbývajícími obrázky.
 
 Město se skládá z kousků: každá stavba stojí na vlastní parcele ve tvaru kosočtverce (1×1, 2×2 nebo 3×3 dlaždice) a appka ji položí na mřížku města tam, kam si ji hráč dá. Proto musí mít všechny stavby **stejný úhel, stejné světlo a plochou parcelu bez boků**.
@@ -1223,7 +1231,7 @@ async function importInbox() {
   await mapPreview({ assets: sorted });
   const kitInfo = await writeKit({ assets: sorted });
   console.log(
-    `\nNaimportováno ${done}. Zbývá ${kitInfo.todo} obrázků v ${kitInfo.batches} dávkách.` +
+    `\nNaimportováno ${done}. Zbývá ${count(kitInfo.todo, kitInfo.batches)}.` +
       `\nNáhledy: ${path.relative(root, path.join(kit, 'nahled-mesto.png'))}, ${path.relative(root, path.join(kit, 'nahled-ostatni.png'))}`,
   );
 }
@@ -1240,7 +1248,5 @@ else if (args.includes('--previews')) {
 } else {
   writeLinks(readManifest());
   const info = await writeKit(readManifest());
-  console.log(
-    `Sada v ${path.relative(root, kit)}: ${info.todo} obrázků v ${info.batches} dávkách.`,
-  );
+  console.log(`Sada v ${path.relative(root, kit)}: ${count(info.todo, info.batches)}.`);
 }

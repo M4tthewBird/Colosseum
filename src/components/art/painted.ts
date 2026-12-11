@@ -80,6 +80,12 @@ export const PAINTED_MAPS: Record<
     height: 1152,
     geo: { west: 11.55642, east: 19.39168, south: 48.38113, north: 51.22567 },
   },
+  'map-brno': {
+    image: require('../../../assets/game/painted/maps/map-brno.webp'),
+    width: 2048,
+    height: 2048,
+    geo: { west: 16.528, east: 16.688, south: 49.14272, north: 49.24728 },
+  },
 };
 
 /** Dressing up: the base gladiator and every piece of gear cut out in the same frame (540 × 723). */
