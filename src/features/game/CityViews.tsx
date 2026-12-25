@@ -1,8 +1,8 @@
 /**
  * The forge (gear) and the fighting style (docs/GAME.md §9), and the top bar of the city screens.
- * The City tab itself is the painted city (city/PaintedCity).
+ * The City tab itself is CityHub; the city you build is city/PaintedCity.
  */
-import { router, type Href } from 'expo-router';
+import { router, useLocalSearchParams, type Href } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
@@ -86,7 +86,11 @@ export function ForgeScreen() {
   const glad = useGladiator().data;
   const progress = useGearProgress();
   const wallet = useWallet(game.denariiEarned).data ?? 0;
-  const [slot, setSlot] = useState<GearSlot>('helmet');
+  // ?slot=weapon (a gear slot in City, a quest) opens on that kind of gear.
+  const { slot: asked } = useLocalSearchParams<{ slot?: string }>();
+  const [slot, setSlot] = useState<GearSlot>(
+    () => GEAR_SLOTS.find((s) => s.id === asked)?.id ?? 'helmet',
+  );
   const [picked, setPicked] = useState<string | null>(null);
   const buy = useBuyGear();
   const equip = useEquipGear();

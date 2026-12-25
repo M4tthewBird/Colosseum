@@ -729,6 +729,32 @@ export const DEMO_GAME: Record<string, { xp: number; season: number }> = {
   petr: { xp: 900, season: 40 },
 };
 
+/** What the sample friends' gladiators wear; the others wear the start pieces. */
+export const DEMO_LOADOUTS: Record<string, Record<string, string>> = {
+  tomas: {
+    helmet: 'helmet_provocator',
+    weapon: 'weapon_two_gladii',
+    shield: 'shield_scutum',
+    guard: 'guard_manica',
+    armour: 'armour_cardiophylax',
+  },
+  adam: {
+    helmet: 'helmet_murmillo',
+    weapon: 'weapon_gladius',
+    shield: 'shield_scutum',
+    guard: 'guard_ocreae',
+    armour: 'armour_leopard',
+  },
+  ondrej: {
+    helmet: 'helmet_thraex',
+    weapon: 'weapon_sica',
+    shield: 'shield_bronze',
+    guard: 'guard_ocreae',
+    armour: 'armour_straps',
+  },
+  jakub: { weapon: 'weapon_hasta', shield: 'shield_parma' },
+};
+
 /** The demo user's ludus: they lead it, with four friends. */
 export const DEMO_LUDUS = {
   id: sid('ludus:ferrum'),

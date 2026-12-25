@@ -8,6 +8,27 @@ import type { Release } from '@/lib/changelog';
 
 export const CHANGELOG: Release[] = [
   {
+    id: '2026-12-25',
+    date: '2026-12-25',
+    title: 'Find your way around the game',
+    highlights: [
+      {
+        feature: 'fight',
+        title: 'Fight a friend',
+        body: 'Send your gladiator against a friend’s and watch them trade blows. Who trained more days in the last two weeks has the upper hand; level and gear help too.',
+        where: 'City → Fight a friend',
+      },
+    ],
+    items: [
+      'City opens on your gladiator in his gear, with a picture card for every place: your ludus, the Colosseum, the map, the temple and your domus. Each says what it is for.',
+      'Tap a piece of gear on your gladiator to change it. A red number shows how much stronger you could be with what you own or can buy.',
+      'Today’s quests on Today: what to do next, what it earns and one tap to get there.',
+      'Your ludus shows its school and every member as their gladiator, in three sections: Crew & war, Fortress and Fame.',
+      'The city you build is in City → Build your city, with names on the buildings on a phone too.',
+      'The app tour points at the right tab and shows you the City.',
+    ],
+  },
+  {
     id: '2026-12-11',
     date: '2026-12-11',
     title: 'Share runs, rides and swims',

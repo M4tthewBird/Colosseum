@@ -24,6 +24,7 @@ import {
   CopyPlus,
   Flame,
   Globe,
+  Hammer,
   Landmark,
   Layers,
   MapPin,
@@ -31,6 +32,7 @@ import {
   Play,
   Settings2,
   SlidersHorizontal,
+  Swords,
   TrendingUp,
   Trophy,
   User,
@@ -40,6 +42,7 @@ import {
 } from '@/components/icons';
 import { MAX_WIDTH } from '@/components/Screen';
 import { trackTourDone } from '@/features/admin/events';
+import { useGameOn } from '@/features/game/gameMode';
 import { useData } from '@/stores/data';
 import { usePrefs } from '@/stores/prefs';
 import { dur, ease, useReducedMotion } from '@/theme/motion';
@@ -59,10 +62,14 @@ interface Me {
   username: string;
 }
 
+type TabName = 'today' | 'workouts' | 'arena' | 'city' | 'profile';
+
 interface Step {
   route: Href;
-  /** Tab bar slot the step is about (0 Today … 3 Profile), or null off the tab bar. */
-  tab: number | null;
+  /** The tab the step is about, or null off the tab bar. */
+  tab: TabName | null;
+  /** Only for players who play the game (they are the ones with the City tab). */
+  game?: boolean;
   /** TourTarget id lit up on the screen, and its corner radius. */
   target?: string;
   radius?: number;
@@ -76,7 +83,7 @@ const FRIENDS: Href = '/arena/friends';
 const STEPS: Step[] = [
   {
     route: '/',
-    tab: 0,
+    tab: 'today',
     target: 'today-week',
     radius: 24,
     title: ({ firstName }) => (firstName ? `Welcome, ${firstName}` : 'Welcome to Colosseum'),
@@ -89,7 +96,7 @@ const STEPS: Step[] = [
   },
   {
     route: '/workouts',
-    tab: 1,
+    tab: 'workouts',
     target: 'workouts-programs',
     radius: 18,
     title: 'Workouts',
@@ -102,7 +109,7 @@ const STEPS: Step[] = [
   },
   {
     route: '/workouts',
-    tab: 1,
+    tab: 'workouts',
     target: 'upnext-start-workouts',
     radius: 25,
     title: 'During a workout',
@@ -115,7 +122,7 @@ const STEPS: Step[] = [
   },
   {
     route: '/arena',
-    tab: 2,
+    tab: 'arena',
     target: 'arena-scopes',
     radius: 14,
     title: 'Arena',
@@ -128,7 +135,7 @@ const STEPS: Step[] = [
   },
   {
     route: FRIENDS,
-    tab: 2,
+    tab: 'arena',
     target: 'friends-search',
     radius: 12,
     title: 'Add your friends',
@@ -154,8 +161,22 @@ const STEPS: Step[] = [
     ],
   },
   {
+    route: '/city',
+    tab: 'city',
+    game: true,
+    target: 'city-gladiator',
+    radius: 24,
+    title: 'City',
+    body: 'Your training plays here. Every workout makes your gladiator stronger.',
+    points: [
+      { icon: Hammer, text: 'Tap a piece of gear to change it in the forge' },
+      { icon: Users, text: 'Ludus: a crew with friends, with its own fortress and wars' },
+      { icon: Swords, text: 'Colosseum: the league, duels and the war of the gyms' },
+    ],
+  },
+  {
     route: '/profile',
-    tab: 3,
+    tab: 'profile',
     target: 'profile-sections',
     radius: 20,
     title: 'Profile',
@@ -168,7 +189,7 @@ const STEPS: Step[] = [
   },
   {
     route: '/',
-    tab: 0,
+    tab: 'today',
     target: 'upnext-start-today',
     radius: 25,
     title: 'You’re ready',
@@ -180,13 +201,16 @@ const STEPS: Step[] = [
 const BAR_PAD = 5;
 const BAR_GAP = 2;
 
-/** Where each tab sits, mirroring TabBar's layout (4 equal slots in a centered capsule). */
-function useTabGeometry() {
+const TABS: TabName[] = ['today', 'workouts', 'arena', 'city', 'profile'];
+
+/** Where each tab sits, mirroring TabBar's layout (equal slots in a centered capsule). */
+function useTabGeometry(gameOn: boolean) {
+  const tabs = TABS.filter((t) => gameOn || t !== 'city');
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const barWidth = Math.min(width - space.tabBarSide * 2, MAX_WIDTH - space.tabBarSide * 2);
   const barLeft = (width - barWidth) / 2;
-  const tabWidth = (barWidth - BAR_PAD * 2 - BAR_GAP * 3) / 4;
+  const tabWidth = (barWidth - BAR_PAD * 2 - BAR_GAP * (tabs.length - 1)) / tabs.length;
   const barBottom = insets.bottom + space.tabBarBottom;
   return {
     width,
@@ -196,7 +220,7 @@ function useTabGeometry() {
     barBottom,
     barTop: barBottom + space.tabBarHeight,
     tabWidth,
-    tabLeft: (i: number) => barLeft + BAR_PAD + i * (tabWidth + BAR_GAP),
+    tabLeft: (tab: TabName) => barLeft + BAR_PAD + tabs.indexOf(tab) * (tabWidth + BAR_GAP),
     bottomInset: insets.bottom,
     topInset: insets.top,
   };
@@ -212,15 +236,17 @@ function TourOverlay() {
   const firstName = useData((s) => s.profile?.display_name.trim().split(/\s+/)[0] ?? '');
   const username = useData((s) => s.profile?.username ?? '');
   const reduced = useReducedMotion();
-  const g = useTabGeometry();
+  const gameOn = useGameOn();
+  const steps = STEPS.filter((x) => gameOn || !x.game);
+  const g = useTabGeometry(gameOn);
   const [step, setStep] = useState(0);
   const [cardHeight, setCardHeight] = useState(0);
-  const s = STEPS[step];
-  const last = step === STEPS.length - 1;
+  const s = steps[step];
+  const last = step === steps.length - 1;
   const target = useTargetRect(s.target);
 
   // The ring glides from tab to tab; off the tab bar it fades out.
-  const ringX = useSharedValue(g.tabLeft(s.tab ?? 0));
+  const ringX = useSharedValue(g.tabLeft(s.tab ?? 'today'));
   const ringOn = useSharedValue(s.tab == null ? 0 : 1);
   useEffect(() => {
     const config = { duration: reduced ? 0 : dur.layout, easing: ease };
@@ -240,7 +266,7 @@ function TourOverlay() {
   };
   const go = (i: number) => {
     setStep(i);
-    leave(STEPS[i].route);
+    leave(steps[i].route);
   };
   const finish = (then?: Href) => {
     trackTourDone();
@@ -332,7 +358,7 @@ function TourOverlay() {
         ) : (
           <View style={styles.footer}>
             <TextButton label="Skip tour" onPress={() => finish()} style={styles.skip} />
-            <Dots count={STEPS.length} active={step} />
+            <Dots count={steps.length} active={step} />
             <View style={styles.nav}>
               {step > 0 ? (
                 <IconButton
@@ -347,7 +373,7 @@ function TourOverlay() {
                 size="sm"
                 style={styles.next}
                 onPress={() => go(step + 1)}
-                accessibilityLabel={`Next, step ${step + 2} of ${STEPS.length}`}
+                accessibilityLabel={`Next, step ${step + 2} of ${steps.length}`}
               />
             </View>
           </View>

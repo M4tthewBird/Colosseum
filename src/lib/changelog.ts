@@ -9,7 +9,8 @@ export type FeatureId =
   | 'game'
   | 'city'
   | 'running'
-  | 'game-mode';
+  | 'game-mode'
+  | 'fight';
 
 /** A big new feature, shown as its own card above the release's list. */
 export interface Highlight {

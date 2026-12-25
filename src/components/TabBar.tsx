@@ -67,8 +67,10 @@ function Bar({ state, navigation, shown }: BottomTabBarProps & { shown: string[]
                   canPreventDefault: true,
                 });
                 if (!event.defaultPrevented) {
-                  // Tapping the active tab returns to its root screen.
-                  if (focused) navigation.navigate(route.name, { screen: 'index' });
+                  // Tapping the active tab returns to its root screen. City always opens on its
+                  // hub: links from Today may have left it on one of the places.
+                  if (focused || route.name === 'city')
+                    navigation.navigate(route.name, { screen: 'index' });
                   else navigation.navigate(route.name);
                 }
               }}

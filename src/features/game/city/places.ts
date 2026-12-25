@@ -202,7 +202,7 @@ export const PLACES: Record<PlaceId, Place> = {
   temple: {
     id: 'temple',
     title: 'Temple',
-    text: 'Your gym’s tribe and its fortress, built with the denarii its members give.',
+    text: 'Your gym’s tribe and its fortress, built with the hours its members spend there.',
     to: '/city/temple',
   },
   forge: {
@@ -216,7 +216,7 @@ export const PLACES: Record<PlaceId, Place> = {
   home: {
     id: 'home',
     title: 'Your domus',
-    text: 'Your gladiator’s home, growing with your rank.',
+    text: 'Your own house, built with your hours at the gym.',
     to: '/city/domus',
   },
   ludus: {

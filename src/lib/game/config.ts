@@ -110,6 +110,9 @@ export const GLORIA = {
 
 export const DUEL = { days: 7 } as const;
 
+/** Arena fights (lib/game/fight.ts): training days in this window are a fighter's form. */
+export const FIGHT = { formDays: 14, maxForm: 8, maxLevel: 40 } as const;
+
 export const BELLUM = {
   minActive: 3,
   /** Palisade bonus per level of the gym fortress. */

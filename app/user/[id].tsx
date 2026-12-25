@@ -1,6 +1,6 @@
 /** Another user's profile: avatar, name, gym, Lifts and recent workouts. Never Body data. */
-import { useLocalSearchParams } from 'expo-router';
-import { Calendar, UserPlus, Flag } from '@/components/icons';
+import { router, useLocalSearchParams } from 'expo-router';
+import { Calendar, UserPlus, Flag, Swords } from '@/components/icons';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
@@ -99,7 +99,17 @@ export default function UserPage() {
       ) : relation === 'outgoing' ? (
         <Text style={[type.caption, { textAlign: 'center' }]}>Friend request sent</Text>
       ) : relation === 'friend' ? (
-        <FillButton label="Invite to train" icon={Calendar} onPress={() => setInviting(true)} />
+        <>
+          <FillButton label="Invite to train" icon={Calendar} onPress={() => setInviting(true)} />
+          {gameOn ? (
+            <FillButton
+              label="Fight"
+              icon={Swords}
+              accessibilityLabel={`Fight ${user.display_name}`}
+              onPress={() => router.push({ pathname: '/fight/[id]', params: { id: user.id } })}
+            />
+          ) : null}
+        </>
       ) : null}
       {together.data ? (
         <Text style={[type.caption, { textAlign: 'center' }]}>

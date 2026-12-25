@@ -16,7 +16,8 @@ import { useGameOn } from '@/features/game/gameMode';
 import { SeasonCard } from '@/features/game/GameViews';
 import { TribeWarAlert } from '@/features/game/MapViews';
 import { GameSync } from '@/features/game/hooks';
-import { VisitCard } from '@/features/game/VisitViews';
+import { QuestsCard } from '@/features/game/QuestsCard';
+import { useVisitToday, VisitCard } from '@/features/game/VisitViews';
 import { useForumPosts } from '@/features/forum/api';
 import { HomeGymPrompt } from '@/features/gyms/HomeGymPrompt';
 import { AvatarPrompt } from '@/features/profile/AvatarPrompt';
@@ -53,6 +54,7 @@ export default function Today() {
   const ranks = useLeaderboard('friends', 'volume', 'week');
   const myRank = ranks.data?.find((r) => r.user_id === profile?.id)?.rank;
   const gameOn = useGameOn();
+  const visiting = useVisitToday();
 
   return (
     <Screen glow="right">
@@ -111,8 +113,10 @@ export default function Today() {
 
       {gameOn ? (
         <>
-          <TourTarget id="today-checkin">
-            <VisitCard />
+          <TourTarget id="today-checkin" style={{ gap: 18 }}>
+            {/* checking in is a quest; the card shows a visit going on or just finished */}
+            {visiting ? <VisitCard /> : null}
+            <QuestsCard />
           </TourTarget>
           <TourTarget id="today-season">
             <SeasonCard />

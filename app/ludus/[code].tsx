@@ -23,7 +23,7 @@ export default function JoinLudus() {
   const clean = code.toUpperCase();
 
   const open = () => {
-    router.replace('/city/ludus');
+    router.replace('/city/ludus', { withAnchor: true });
   };
   const done = () => (router.canGoBack() ? router.back() : router.replace('/'));
 

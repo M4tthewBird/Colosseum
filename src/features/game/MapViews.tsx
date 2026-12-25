@@ -1180,7 +1180,7 @@ function WarRunning({
           icon={Users}
           style={{ flex: 1 }}
           onPress={() => {
-            router.navigate('/city/ludus');
+            router.navigate('/city/ludus', { withAnchor: true });
           }}
         />
         <FillButton
@@ -1319,7 +1319,10 @@ function WarResult({
           icon={Shield}
           style={{ flex: 1 }}
           onPress={() => {
-            router.navigate({ pathname: '/city/colosseum', params: { mode: 'bellum' } });
+            router.navigate(
+              { pathname: '/city/colosseum', params: { mode: 'bellum' } },
+              { withAnchor: true },
+            );
           }}
         />
       </View>

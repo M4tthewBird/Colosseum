@@ -5,9 +5,11 @@
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-import { DEMO_CITY, DEMO_TRIBE_BEST } from '@/dev/seed';
+import { DEMO_CITY, DEMO_LOADOUTS, DEMO_STATS, DEMO_TRIBE_BEST, DEMO_USERS } from '@/dev/seed';
+import { addDays, startOfDay } from '@/lib/dates';
 import { warPoints } from '@/lib/game/battles';
-import { TRIBE_WAR } from '@/lib/game/config';
+import { FIGHT, TRIBE_WAR } from '@/lib/game/config';
+import { trainingForm } from '@/lib/game/fight';
 import { GEAR_SLOTS, gearPower, type GearItem, type Loadout } from '@/lib/game/gear';
 import { seasonOf } from '@/lib/game/levels';
 import { canChangeStyle, isStyle, type StyleId } from '@/lib/game/styles';
@@ -16,6 +18,7 @@ import { sessionVerification } from '@/lib/game/visits';
 import { qualifies } from '@/lib/game/engine';
 import { isCardio } from '@/lib/cardio';
 import { isDemo, supabase } from '@/lib/supabase';
+import type { Session } from '@/lib/types';
 import { stableUuid } from '@/lib/uuid';
 import { useData } from '@/stores/data';
 import { useGame as useGameStore } from '@/stores/game';
@@ -96,7 +99,11 @@ export function useGladiator(userId?: string) {
     queryKey: ['gladiator', id],
     enabled: !!id,
     queryFn: async (): Promise<Gladiator> => {
-      if (isDemo) return mine ? { ...demoGlad, power: gearPower(demoGlad.loadout) } : EMPTY;
+      if (isDemo) {
+        if (mine) return { ...demoGlad, power: gearPower(demoGlad.loadout) };
+        const loadout = DEMO_LOADOUTS[DEMO_USERS.find((u) => u.id === id)?.username ?? ''] ?? {};
+        return { ...EMPTY, loadout, power: gearPower(loadout) };
+      }
       const [row, bought] = await Promise.all([
         supabase.from('gladiators').select('*').eq('user_id', id).maybeSingle(),
         mine
@@ -107,6 +114,30 @@ export function useGladiator(userId?: string) {
         check(row) as GladiatorRow | null,
         new Set((check(bought) as { item: string }[]).map((b) => b.item)),
       );
+    },
+  });
+}
+
+/** Days a friend trained lately, their form in a fight (lib/game/fight.ts). */
+export function useFriendForm(userId: string | undefined) {
+  return useQuery({
+    queryKey: ['fight-form', userId],
+    enabled: !!userId,
+    queryFn: async (): Promise<number> => {
+      if (isDemo) {
+        const u = DEMO_USERS.find((x) => x.id === userId);
+        return 2 * (DEMO_STATS[u?.username ?? '']?.workouts ?? 0);
+      }
+      // Sets come inside their workout: asked for on their own, a long history hits the row limit.
+      const rows = check(
+        await supabase
+          .from('workout_sessions')
+          .select('*, sets:set_entries(*)')
+          .eq('user_id', userId!)
+          .not('finished_at', 'is', null)
+          .gte('started_at', addDays(startOfDay(new Date()), 1 - FIGHT.formDays).toISOString()),
+      ) as unknown as Session[];
+      return trainingForm(rows);
     },
   });
 }

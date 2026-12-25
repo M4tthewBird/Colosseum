@@ -1,3 +1,3 @@
-import { PaintedCity } from '@/features/game/city/PaintedCity';
+import { CityHub } from '@/features/game/CityHub';
 
-export default PaintedCity;
+export default CityHub;

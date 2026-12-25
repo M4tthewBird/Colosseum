@@ -36,9 +36,12 @@ export default function Arena() {
   // The game's sections moved to the City tab: old links (?mode=league…) go there.
   const { mode: asked } = useLocalSearchParams<{ mode?: string }>();
   useEffect(() => {
-    if (asked === 'ludus') router.replace('/city/ludus');
+    if (asked === 'ludus') router.replace('/city/ludus', { withAnchor: true });
     else if (asked === 'league' || asked === 'duels' || asked === 'bellum')
-      router.replace({ pathname: '/city/colosseum', params: { mode: asked } });
+      router.replace(
+        { pathname: '/city/colosseum', params: { mode: asked } },
+        { withAnchor: true },
+      );
   }, [asked]);
 
   const above =

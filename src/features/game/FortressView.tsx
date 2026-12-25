@@ -71,7 +71,7 @@ export function FortressView({
   title: string;
   /** Shown under a temple: the records it honours. */
   extra?: React.ReactNode;
-  /** The painted training-ground card on top (the ludus page puts it higher itself). */
+  /** The painted training-ground card on top (the ludus page has its own picture). */
   entry?: boolean;
 }) {
   const fortress = useFortress(kind, id);
@@ -267,7 +267,7 @@ export function FortressView({
 }
 
 /** The painted heart of the training ground; it opens the grid you build on. */
-export function GroundEntry({
+function GroundEntry({
   kind,
   id,
   title,

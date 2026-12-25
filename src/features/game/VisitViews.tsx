@@ -48,6 +48,14 @@ export function ScanSheet({
   );
 }
 
+/** A visit going on now, or finished in the last 12 hours. */
+export function useVisitToday(): boolean {
+  const open = useOpenVisit();
+  const visits = useVisits();
+  const now = useNow(true, 60000);
+  return !!open || visits.some((v) => v.out_at && now - Date.parse(v.out_at) < 12 * 3600000);
+}
+
 /** Today: check in or out. Shown once there is a home gym or a visit. */
 export function VisitCard() {
   const homeGym = useData((s) => s.profile?.home_gym_id);
@@ -144,7 +152,9 @@ function LastVisit({ visit, game }: { visit: GymVisit; game: boolean }) {
     <View style={{ gap: 4 }}>
       {line}
       <Pressable
-        onPress={() => router.push({ pathname: '/city/ground', params: { kind: 'home' } })}
+        onPress={() =>
+          router.push({ pathname: '/city/ground', params: { kind: 'home' } }, { withAnchor: true })
+        }
         accessibilityRole="link"
         accessibilityLabel={`Plus ${formatMinutes(minutes)} to build with. Build around your house`}
         style={({ pressed }) => [styles.earned, pressed && { opacity: 0.7 }]}

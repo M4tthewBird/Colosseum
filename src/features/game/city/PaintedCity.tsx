@@ -1,5 +1,5 @@
 /**
- * The City tab as a painted, modular city (docs/PAINTED-UI.md, docs/GAME.md §9): the player's
+ * City → Build your city: a painted, modular city (docs/PAINTED-UI.md, docs/GAME.md §9): the player's
  * buildings on an isometric grid, pins with what each place is doing, and a sheet to enter it.
  * "Edit city" shows the grid: a new piece goes on free tiles touching the city; pieces can be
  * upgraded, moved and removed as long as the city stays in one piece. The ground under the city
@@ -36,10 +36,9 @@ import Svg, {
 } from 'react-native-svg';
 
 import { FillButton, IconButton } from '@/components/Buttons';
-import { ChevronRight, Hammer, Maximize2, Minus, Plus, X } from '@/components/icons';
+import { ChevronLeft, ChevronRight, Hammer, Maximize2, Minus, Plus, X } from '@/components/icons';
 import { space } from '@/theme/tokens';
 import { useReducedMotion } from '@/theme/motion';
-import { TourTarget } from '@/features/onboarding/TourTarget';
 import {
   drawOrder,
   edgeOfCity,
@@ -122,7 +121,7 @@ function spriteBox(p: { i: number; j: number; id: string }, picture: string, z: 
 }
 
 /** What each place is doing, from the player's own game. */
-function useStatuses(): Record<string, { text: string; hot?: boolean }> {
+export function useStatuses(): Record<string, { text: string; hot?: boolean }> {
   const gymId = useData((s) => s.profile?.home_gym_id ?? null);
   const tribe = useFortress('gym', gymId).data;
   const ludus = useMyLudus().data;
@@ -559,20 +558,28 @@ export function PaintedCity() {
           })}
 
           {/* pins: every icon first, then every label above them (back to front, the chosen
-              one last), so no icon ever covers a label. A phone shows no labels: the sheet below
-              names the chosen building, and a label there would cover its neighbours' icons */}
+              one last), so no icon ever covers a label. On a phone the label is only the name,
+              under its icon */}
           {mode === 'view'
             ? pins.map((pin) => <PinDot key={`dot${pin.key}`} pin={pin} onPress={setSelected} />)
             : null}
-          {mode === 'view' && wide
+          {mode === 'view'
             ? pins.map((pin) => (
-                <PinLabel key={`label${pin.key}`} pin={pin} onPress={setSelected} />
+                <PinLabel key={`label${pin.key}`} pin={pin} narrow={!wide} onPress={setSelected} />
               ))
             : null}
         </Animated.View>
       </View>
 
-      {/* the city's name, top left */}
+      <IconButton
+        icon={ChevronLeft}
+        size={44}
+        iconSize={22}
+        accessibilityLabel="Back"
+        onPress={() => (router.canGoBack() ? router.back() : router.replace('/city'))}
+        style={{ position: 'absolute', left: 16, top: insets.top + 12 }}
+      />
+      {/* the city's name, next to Back */}
       <View style={[styles.title, { top: insets.top + 14 }]} pointerEvents="none">
         <Text style={styles.eyebrow}>
           {mode === 'view' ? 'COLOSSEUM · CITY' : 'COLOSSEUM · BUILD'}
@@ -624,7 +631,7 @@ export function PaintedCity() {
       </View>
 
       {/* bottom: the chosen place, or the builder */}
-      <TourTarget id="city-places" style={[styles.panel, { bottom: panelBottom }]}>
+      <View style={[styles.panel, { bottom: panelBottom }]}>
         <View onLayout={(e) => setPanelH(e.nativeEvent.layout.height + 28)}>
           {!gameOn ? (
             <View style={styles.row}>
@@ -701,7 +708,7 @@ export function PaintedCity() {
             />
           )}
         </View>
-      </TourTarget>
+      </View>
     </View>
   );
 }
@@ -745,8 +752,16 @@ function PinDot({ pin, onPress }: { pin: Pin; onPress: (key: number) => void }) 
   );
 }
 
-/** The label right of its icon, in the layer above every icon. */
-function PinLabel({ pin, onPress }: { pin: Pin; onPress: (key: number) => void }) {
+/** The label right of its icon (on a phone the name under it), in the layer above every icon. */
+function PinLabel({
+  pin,
+  narrow,
+  onPress,
+}: {
+  pin: Pin;
+  narrow: boolean;
+  onPress: (key: number) => void;
+}) {
   return (
     <Pressable
       accessible={false}
@@ -757,13 +772,22 @@ function PinLabel({ pin, onPress }: { pin: Pin; onPress: (key: number) => void }
       style={[
         styles.pinLabel,
         pin.on && styles.pinLabelOn,
-        { position: 'absolute', left: pin.x + 25, top: pin.y - 19 },
+        { position: 'absolute' },
+        narrow
+          ? {
+              left: pin.x - 60,
+              top: pin.y + 21,
+              width: 120,
+              alignItems: 'center',
+              paddingVertical: 2,
+            }
+          : { left: pin.x + 25, top: pin.y - 19 },
       ]}
     >
       <Text style={[styles.pinTitle, pin.on && { color: paper }]} numberOfLines={1}>
         {pin.title}
       </Text>
-      {pin.status ? (
+      {pin.status && !narrow ? (
         <Text
           style={[
             styles.pinStatus,
@@ -1399,7 +1423,7 @@ function Soft({ color, size }: { color: string; size: number }) {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: paper, overflow: 'hidden' },
   layer: { position: 'absolute', left: 0, top: 0, width: 0, height: 0, overflow: 'visible' },
-  title: { position: 'absolute', left: 20, right: 120, gap: 2 },
+  title: { position: 'absolute', left: 72, right: 120, gap: 2 },
   eyebrow: { fontFamily: display, fontSize: 11, letterSpacing: 2.4, color: red },
   cityName: { fontFamily: display, fontSize: 26, color: ink, letterSpacing: 0.4 },
   sub: { fontSize: 13, color: inkMuted },

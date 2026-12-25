@@ -86,6 +86,8 @@ export default function RootLayout() {
               <Stack.Screen name="gym-poster" />
               <Stack.Screen name="forge" />
               <Stack.Screen name="style" />
+              <Stack.Screen name="fight/index" />
+              <Stack.Screen name="fight/[id]" />
               <Stack.Screen name="tribe/[id]" />
               <Stack.Screen name="tribe/compare" />
               <Stack.Screen name="tribe/war/[id]" />

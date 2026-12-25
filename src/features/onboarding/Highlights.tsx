@@ -8,7 +8,7 @@ import { useState, type ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { Avatar } from '@/components/Avatar';
-import { CityArt } from '@/components/art/Art';
+import { CityArt, DressedGladiator } from '@/components/art/Art';
 import { FillButton } from '@/components/Buttons';
 import { Glass } from '@/components/Glass';
 import { ColosseumIcon } from '@/components/ColosseumIcon';
@@ -167,6 +167,7 @@ const SHOW: Record<FeatureId, () => void> = {
   // Turned on right on the card (NotificationsAction); Show me is the fallback.
   notifications: () => router.navigate('/profile/settings'),
   city: () => router.navigate('/city'),
+  fight: () => router.push('/fight'),
   // Answered right on the card (GameModeAction); Show me is the fallback.
   'game-mode': () => router.navigate('/profile/settings'),
   running: () =>
@@ -229,6 +230,25 @@ const GUIDED: FeatureId[] = ['generate', 'train-together', 'game'];
 function Preview({ feature }: { feature: FeatureId }) {
   const username = useData((s) => s.profile?.username ?? 'you');
   switch (feature) {
+    case 'fight':
+      return (
+        <View style={styles.row}>
+          <View style={{ transform: [{ scaleX: -1 }] }}>
+            <DressedGladiator
+              outfit={{
+                armour: 'armour_tunic',
+                helmet: 'helmet_murmillo',
+                shield: 'shield_scutum',
+              }}
+              width={104}
+            />
+          </View>
+          <DressedGladiator
+            outfit={{ armour: 'armour_leopard', helmet: 'helmet_thraex', weapon: 'weapon_sica' }}
+            width={104}
+          />
+        </View>
+      );
     case 'badges':
       return (
         <View style={styles.row}>
