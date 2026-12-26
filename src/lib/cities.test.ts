@@ -1,4 +1,16 @@
-import { BUILT_IN_CITIES, normalizeCity, suggestCities } from './cities';
+import { BUILT_IN_CITIES, canonicalCity, normalizeCity, suggestCities } from './cities';
+
+describe('canonicalCity', () => {
+  it('takes the usual spelling of a city typed another way', () => {
+    expect(canonicalCity('brno ')).toBe('Brno');
+    expect(canonicalCity('PLZEN')).toBe('Plzeň');
+    expect(canonicalCity('london', ['London '])).toBe('London');
+  });
+  it('leaves an unknown city as typed', () => {
+    expect(canonicalCity(' Horní Lhota ')).toBe('Horní Lhota');
+    expect(canonicalCity('')).toBe('');
+  });
+});
 
 describe('city suggestions', () => {
   it('ignores diacritics and case', () => {

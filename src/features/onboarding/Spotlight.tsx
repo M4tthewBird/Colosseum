@@ -12,10 +12,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import { create } from 'zustand';
 
+import { useBarsTop } from '@/components/bars';
 import { FillButton, TextButton } from '@/components/Buttons';
 import { MAX_WIDTH } from '@/components/Screen';
 import { dur, useReducedMotion } from '@/theme/motion';
-import { colors, space, type } from '@/theme/tokens';
+import { colors, type } from '@/theme/tokens';
 import { measureTarget, scrollTargetIntoView, type TargetRect } from './TourTarget';
 
 /** Space between a lit-up element and its outline. */
@@ -191,7 +192,7 @@ function SpotlightOverlay({ request }: { request: SpotlightRequest }) {
 
   const cardWidth = Math.min(width - 32, MAX_WIDTH - 32);
   const cardLeft = (width - cardWidth) / 2;
-  const cardBottom = insets.bottom + space.tabBarBottom + space.tabBarHeight + 18;
+  const cardBottom = useBarsTop() + 18;
   // A card that would cover the lit-up element moves to the top of the screen.
   const atTop =
     !!halo && cardHeight > 0 && halo.y + halo.height + 12 > height - cardBottom - cardHeight;

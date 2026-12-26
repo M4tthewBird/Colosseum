@@ -198,7 +198,7 @@ export function Ranks({ scope, friendCount }: { scope: ArenaScope; friendCount: 
         />
       ) : board.isLoading ? (
         <Text style={[type.caption, styles.status]}>Loading…</Text>
-      ) : board.isError ? (
+      ) : board.isError && !board.data ? (
         <Text style={[type.caption, styles.status]}>
           Could not load the leaderboard. Are you online?
         </Text>

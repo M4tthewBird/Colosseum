@@ -13,16 +13,17 @@ import {
   prLabel,
   sideReps,
   volume,
+  type Best,
 } from '@/lib/formulas';
 import { phaseFor, phasedSets } from '@/lib/periodization';
-import { programWeek } from '@/lib/programs';
+import { programOver, programWeek } from '@/lib/programs';
 import { primaryGoal, recommend } from '@/lib/repRanges';
 import { reflagPRs } from '@/lib/sessionEdit';
 import { playRestSound, unlockRestSound } from '@/lib/restSound';
 import { historyBests, lastTimeSets } from '@/lib/stats';
 import { groupIndexOf, groupPlan, roundComplete } from '@/lib/supersets';
 import { swapSets, workSetsAt } from '@/lib/swap';
-import type { Feel, ProgramDay, Session, SetEntry } from '@/lib/types';
+import { MAX_SETS, type Feel, type ProgramDay, type Session, type SetEntry } from '@/lib/types';
 import { nowIso, uuid } from '@/lib/uuid';
 import { isWarmup, isWork, WARMUP_REST, warmupPlan } from '@/lib/warmups';
 import { staleWorkoutEnd } from '@/lib/workoutLimits';
@@ -101,11 +102,13 @@ export function startWorkout(
 ): string {
   const { userId, programs } = useData.getState();
   const id = uuid();
-  // The program's phase for this week scales the sets and sets the target effort.
+  // The program's phase for this week scales the sets and sets the target effort. After its last
+  // week it goes on with the plain plan until it is started again.
   const program = day
     ? Object.values(programs).find((p) => p.days.some((d) => d.id === day.id))
     : undefined;
-  const phase = program ? phaseFor(program.phases, programWeek(program)) : null;
+  const phase =
+    program && !programOver(program) ? phaseFor(program.phases, programWeek(program)) : null;
   const plan: PlannedExercise[] = (day?.exercises ?? [])
     .slice()
     .sort((a, b) => a.position - b.position)
@@ -174,12 +177,25 @@ export function resumeWorkout() {
   router.push({ pathname: '/workout/[id]', params: { id } });
 }
 
+let bestsSeen: { others: Session[]; from: unknown[]; bests: Record<string, Best> } | null = null;
+
+/** Bests of every other workout, kept while none of them changes (this runs on every keystroke). */
+function bestsWithout(sessionId: string): Record<string, Best> {
+  const { sessions, exercises, bodyweights } = useData.getState();
+  const others = Object.values(sessions).filter((s) => s.id !== sessionId);
+  const from = [exercises, bodyweights];
+  const same = (a: unknown[], b: unknown[]) =>
+    a.length === b.length && a.every((x, i) => x === b[i]);
+  if (!bestsSeen || !same(bestsSeen.others, others) || !same(bestsSeen.from, from))
+    bestsSeen = { others, from, bests: historyBests(others.map(currentLoader())) };
+  return bestsSeen.bests;
+}
+
 function put(next: Session) {
   // Recompute PR flags for the whole session in order. Pull-ups and dips count my bodyweight
   // too; only the flags come from those numbers, the sets keep the extra weight.
   const load = currentLoader();
-  const all = Object.values(useData.getState().sessions).map(load);
-  const bests = historyBests(all, next.id);
+  const bests = bestsWithout(next.id);
   const ordered = [...next.sets].sort(
     (a, b) => a.exercise_position - b.exercise_position || a.set_number - b.set_number,
   );
@@ -420,7 +436,7 @@ export function removeWarmup(setId: string) {
 export function setPrKinds(sessionId: string, sets: SetEntry[], raw: SetEntry) {
   const load = currentLoader();
   const { sessions } = useData.getState();
-  const history = historyBests(Object.values(sessions).map(load), sessionId);
+  const history = bestsWithout(sessionId);
   // With my bodyweight on pull-ups and dips, like the PR flags.
   const own = sessions[sessionId];
   const loaded = own ? load({ ...own, sets }).sets : sets;
@@ -645,14 +661,20 @@ export interface Summary {
   prs: number;
 }
 
+/**
+ * A set worth saving: done and with reps. Reps can be cleared after the tick, and a set of 0 reps
+ * is not a lift.
+ */
+export const isLogged = (x: SetEntry) => x.done && x.reps > 0;
+
 /** Marks the session finished. Sets that were not done are dropped (with their drop sets). */
 export function finishWorkout(finishedAt: string = nowIso()): Summary | null {
   const s = session();
   if (!s) return null;
-  const done = s.sets.filter((x) => x.done && isMain(x));
+  const done = s.sets.filter((x) => isLogged(x) && isMain(x));
   for (const m of [...done]) {
     for (const d of dropChain(s.sets, m.id)) {
-      if (!d.done) break;
+      if (!isLogged(d)) break;
       done.push(d);
     }
   }
@@ -730,7 +752,7 @@ export function saveSessionAsWorkout(sessionId: string, name: string): string | 
               id: uuid(),
               exercise_id: sets[0].exercise_id,
               position: i,
-              sets: sets.length,
+              sets: Math.min(MAX_SETS, sets.length),
               reps_min: Math.min(...reps),
               reps_max: Math.max(...reps),
               rest_seconds: DEFAULT_REST,
@@ -768,7 +790,7 @@ export function endStaleWorkout(): boolean {
   if (!s || s.finished_at) return false;
   const end = staleWorkoutEnd(s);
   if (!end) return false;
-  if (s.sets.some((x) => x.done && isMain(x) && isWork(x))) {
+  if (s.sets.some((x) => isLogged(x) && isMain(x) && isWork(x))) {
     finishWorkout(end);
     toast(`${s.name} was left running, so it ended itself. Your sets are saved.`);
   } else {

@@ -28,6 +28,7 @@ import { QrCode } from '@/components/QrCode';
 import { SearchField } from '@/components/SearchField';
 import { Segmented } from '@/components/Segmented';
 import { Sheet } from '@/components/Sheet';
+import { errorText } from '@/lib/errors';
 import { LAURELS, LUDUS, WAR } from '@/lib/game/config';
 import { GEAR_SLOTS, worn } from '@/lib/game/gear';
 import { rootPicture } from '@/lib/game/grounds';
@@ -65,7 +66,8 @@ export function ludusLink(code: string): string {
 export function LudusView() {
   const ludus = useMyLudus();
   if (ludus.isLoading) return <Text style={type.caption}>Loading…</Text>;
-  if (ludus.isError) return <EmptyState title="Could not load" text="Are you online?" />;
+  // What was loaded before stays when it cannot be refreshed.
+  if (ludus.data === undefined) return <EmptyState title="Could not load" text="Are you online?" />;
   return ludus.data ? <MyLudus ludus={ludus.data} /> : <NoLudus />;
 }
 
@@ -124,7 +126,7 @@ function CreateSheet({ onClose }: { onClose: () => void }) {
           { name, motto },
           {
             onSuccess: () => (toast('Your ludus is ready. Invite your crew!', true), onClose()),
-            onError: (e) => toast(e.message),
+            onError: (e) => toast(errorText(e)),
           },
         )
       }
@@ -165,7 +167,7 @@ function JoinSheet({ onClose, initial = '' }: { onClose: () => void; initial?: s
       onDone={() =>
         join.mutate(clean, {
           onSuccess: () => (toast('Welcome to the ludus!', true), onClose()),
-          onError: (e) => toast(e.message),
+          onError: (e) => toast(errorText(e)),
         })
       }
     >
@@ -345,7 +347,7 @@ function MyLudus({ ludus }: { ludus: Ludus }) {
                             destructive: true,
                           })
                         )
-                          remove.mutate(m.id, { onError: (e) => toast(e.message) });
+                          remove.mutate(m.id, { onError: (e) => toast(errorText(e)) });
                       }}
                     />
                   ) : undefined
@@ -371,7 +373,7 @@ function MyLudus({ ludus }: { ludus: Ludus }) {
                   destructive: true,
                 })
               )
-                leave.mutate(undefined, { onError: (e) => toast(e.message) });
+                leave.mutate(undefined, { onError: (e) => toast(errorText(e)) });
             }}
           />
         </>
@@ -453,7 +455,7 @@ function WarSheet({ ludus, onClose }: { ludus: Ludus; onClose: () => void }) {
     )
       declare.mutate(target, {
         onSuccess: () => (toast(`War on ${target.name}! Train at the gym.`, true), onClose()),
-        onError: (e) => toast(e.message),
+        onError: (e) => toast(errorText(e)),
       });
   };
   const rows = (list.data ?? []).filter((l) => l.id !== ludus.id);
@@ -479,7 +481,11 @@ function WarSheet({ ludus, onClose }: { ludus: Ludus; onClose: () => void }) {
         </ListGroup>
       ) : (
         <Text style={[type.caption, { textAlign: 'center', padding: 16 }]}>
-          {list.isLoading ? 'Loading…' : 'No ludus found'}
+          {list.isLoading
+            ? 'Loading…'
+            : list.isError
+              ? 'Could not load. Are you online?'
+              : 'No ludus found'}
         </Text>
       )}
     </Sheet>

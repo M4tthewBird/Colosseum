@@ -5,14 +5,25 @@ import { finished } from '@/lib/stats';
 import type { Program, ProgramDay, Session } from '@/lib/types';
 import { useData } from '@/stores/data';
 
-export function useSessions(): Session[] {
-  const map = useData((s) => s.sessions);
-  return useMemo(() => Object.values(map), [map]);
+let seen: Record<string, Session> | null = null;
+let list: Session[] = [];
+
+/**
+ * Finished workouts, newest first: the same array until one of them changes. A running workout
+ * changes with every tick and keystroke, and the screens under it (XP, badges, streaks) would
+ * otherwise work the whole history through again each time.
+ */
+function finishedOf(sessions: Record<string, Session>): Session[] {
+  if (sessions !== seen) {
+    seen = sessions;
+    const next = finished(Object.values(sessions));
+    if (next.length !== list.length || next.some((s, i) => s !== list[i])) list = next;
+  }
+  return list;
 }
 
 export function useFinishedSessions(): Session[] {
-  const all = useSessions();
-  return useMemo(() => finished(all), [all]);
+  return useData((s) => finishedOf(s.sessions));
 }
 
 export function useActiveProgram(): Program | null {

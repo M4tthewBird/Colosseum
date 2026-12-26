@@ -235,6 +235,8 @@ export function useDeletePost() {
 export function useToggleForumLike() {
   const qc = useQueryClient();
   return useMutation({
+    // Shown at once; without a connection the like waits for it instead of failing.
+    networkMode: 'online',
     mutationFn: async ({ postId, like }: { postId: string; like: boolean }) => {
       if (isDemo) {
         demo.posts = demo.posts.map((p) =>

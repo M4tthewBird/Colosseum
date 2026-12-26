@@ -1,6 +1,6 @@
 # Colosseum — build roadmap
 
-> Status: phases 0–8 are built and checked on web in demo mode (no Supabase keys). The Supabase paths (sign-up, sync, RPCs) still need a run against a real project, and the iPhone test is open.
+> Status (2026-11-30): phases 0–21 are built and live on GitHub Pages against the live Supabase project. Still open: the iPhone test (Phase 8), the native apps (Phase 9) and the unticked items below.
 
 - Work top to bottom and tick `[x]` as you go.
 - Every phase ends with the app running on web (`npx expo start`, press `w`) and a visual check against `design/screens/`.
@@ -114,7 +114,7 @@
 
 # The game layer (`docs/GAME.md`)
 
-Matyáš's plan (2026-11-13). Built and checked on web in demo mode; `supabase/updates/2026-11-13-game.sql` still needs a run on the live project. Everything is earned only by real training. Numbers in `src/lib/game/config.ts`.
+Matyáš's plan (2026-11-13). Built, and `supabase/updates/2026-11-13-game.sql` has run on the live project (the later game updates build on its tables). Everything is earned only by real training. Numbers in `src/lib/game/config.ts`.
 
 ## Phase 10 — XP and ranks
 
@@ -123,7 +123,7 @@ Matyáš's plan (2026-11-13). Built and checked on web in demo mode; `supabase/u
 - [x] Levels and ranks: Tiro → Gladiator → Veteranus → Primus Palus → Rudiarius
 - [x] Profile: level, rank and XP bar under the name
 - [x] Workout summary: "+120 XP" counting up with a breakdown, the bar filling, level-up banner
-- [x] The cell: a cosmetic home on the profile that grows with the rank and level
+- [x] The cell: a cosmetic home on the profile that grows with the rank and level (retired 2026-11-27: your own house in City → Your domus took its place, docs/GAME.md)
 
 ## Phase 11 — Leagues and seasons
 
@@ -214,8 +214,8 @@ Matyáš's call (2026-11-26): the game leaves the Arena, which was too crowded, 
 - [x] Sign-up asks: play the game or just track workouts ("You can change this any time in Profile → Settings")
 - [x] Settings → Game on/off; off hides the City tab and the game's cards, the game keeps counting
 - [x] What's new asks players from before the choice, right on its card
-- [ ] The painted, modular city on the City tab (docs/PAINTED-UI.md, pictures from `gemini-obrazky/hra/`): a grid that grows from the arena, new pieces only next to built ones (docs/GAME.md §9 "Building the city")
-- [ ] Gladiators and gear seen from the front (Gemini kit, rev 2); dressing up gear as layers if the test batch works
+- [x] The painted, modular city on the City tab (2026-11-26) (docs/PAINTED-UI.md, pictures from `gemini-obrazky/hra/`): a grid that grows from the arena, new pieces only next to built ones (docs/GAME.md §9 "Building the city")
+- [x] Gladiators and gear seen from the front (Gemini kit, rev 2); dressing up gear as layers if the test batch works (2026-11-27: the painted gladiator wears his gear, `scripts/dress-layers.mjs`)
 
 ## Game docs
 

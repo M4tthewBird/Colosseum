@@ -90,9 +90,11 @@ function Bar({ state, navigation, shown }: BottomTabBarProps & { shown: string[]
 function ResumeBar() {
   const sessionId = useWorkout((s) => s.sessionId);
   const session = useData((s) => (sessionId ? s.sessions[sessionId] : undefined));
+  const restEndsAt = useWorkout((s) => s.restEndsAt);
   const now = useNow(!!session);
   if (!session || session.finished_at) return null;
   const elapsed = (now - new Date(session.started_at).getTime()) / 1000;
+  const rest = restEndsAt ? Math.ceil((restEndsAt - now) / 1000) : 0;
   return (
     <Pressable
       accessibilityRole="button"
@@ -107,6 +109,12 @@ function ResumeBar() {
           </Text>
           <Text style={[type.small, tabular]} numberOfLines={1}>
             {session.name} · {formatClock(elapsed)}
+            {rest > 0 ? (
+              <Text style={{ color: colors.accent, fontWeight: '600' }}>
+                {' '}
+                · Rest {formatClock(rest)}
+              </Text>
+            ) : null}
           </Text>
         </View>
         <ChevronUp size={18} color={colors.text} strokeWidth={2.4} />
@@ -123,7 +131,7 @@ const styles = StyleSheet.create({
     maxWidth: MAX_WIDTH - space.tabBarSide * 2,
     alignSelf: 'center',
     marginHorizontal: 'auto',
-    gap: 10,
+    gap: space.resumeBarGap,
   },
   bar: {
     height: space.tabBarHeight,
@@ -140,7 +148,7 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   resume: {
-    height: 52,
+    height: space.resumeBarHeight,
     paddingHorizontal: 16,
     flexDirection: 'row',
     alignItems: 'center',

@@ -22,6 +22,7 @@ import {
   Warehouse,
   type LucideIcon,
 } from '@/components/icons';
+import { errorText } from '@/lib/errors';
 import {
   buildDays,
   buildingDef,
@@ -112,7 +113,7 @@ export function FortressView({
         { kind, id, building: def.id },
         {
           onSuccess: () => toast(`${def.name}: building started`, true),
-          onError: (e) => toast(e.message),
+          onError: (e) => toast(errorText(e)),
         },
       );
   };
@@ -131,7 +132,10 @@ export function FortressView({
     if (ok)
       repair.mutate(
         { kind, id, building: def.id },
-        { onSuccess: () => toast(`${def.name} repaired`, true), onError: (e) => toast(e.message) },
+        {
+          onSuccess: () => toast(`${def.name} repaired`, true),
+          onError: (e) => toast(errorText(e)),
+        },
       );
   };
 

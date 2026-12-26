@@ -8,7 +8,15 @@
  */
 import { Image } from 'expo-image';
 import { router, useIsFocused } from 'expo-router';
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from 'react';
 import {
   Animated,
   Easing,
@@ -35,6 +43,7 @@ import Svg, {
   Stop,
 } from 'react-native-svg';
 
+import { useBarsTop } from '@/components/bars';
 import { FillButton, IconButton } from '@/components/Buttons';
 import { ChevronLeft, ChevronRight, Hammer, Maximize2, Minus, Plus, X } from '@/components/icons';
 import { space } from '@/theme/tokens';
@@ -51,9 +60,10 @@ import {
 } from '@/lib/game/cityGrid';
 import { fortressLevel, fortressStage } from '@/lib/game/fortress';
 import { GEAR_ITEMS, owns } from '@/lib/game/gear';
+import { pinchView, wheelZoom, zoomView, type Fingers, type MapView } from '@/lib/game/mapView';
 import { useGym } from '@/features/social/api';
 import { useData } from '@/stores/data';
-import { toast } from '@/stores/ui';
+import { confirm, toast } from '@/stores/ui';
 import { useFortress, useHouse, useMyLudus } from '../api';
 import { housePicture } from '../HouseView';
 import { houseName } from '@/lib/game/hours';
@@ -101,7 +111,9 @@ import {
 const PAVE = 512;
 const BUILD_MS = 1300;
 /** On the web the panned map gets its own compositor layer, so dragging it repaints nothing. */
-const WEB_LAYER = Platform.OS === 'web' ? ({ willChange: 'transform' } as object) : null;
+export const WEB_LAYER = Platform.OS === 'web' ? ({ willChange: 'transform' } as object) : null;
+/** And its gestures are the map's: two fingers zoom the map, not the whole page. */
+export const WEB_MAP = Platform.OS === 'web' ? ({ touchAction: 'none' } as object) : null;
 
 type Mode = 'view' | 'build';
 
@@ -157,49 +169,63 @@ export function useStatuses(): Record<string, { text: string; hot?: boolean }> {
 }
 
 /**
- * The map's pan and gestures, kept outside React: a PanResponder has to stay the same object for
- * a whole drag, so it reads the screen's latest handlers from here (`use`, after each render).
+ * The map's pan, zoom and gestures, kept outside React: a PanResponder has to stay the same object
+ * for a whole drag, so it reads the screen's latest handlers from here (`use`, after each render).
+ * Dragging only moves the layer. A new zoom goes to the screen (`draw`), which lays the map out
+ * again, and the layer moves with it (`drawn`), so the map never jumps between the two.
  */
-export function createMapControl() {
+export function createMapControl(draw: (v: MapView) => void) {
   const pan = new Animated.ValueXY({ x: 0, y: 0 });
-  let at = { x: 0, y: 0 };
+  let view: MapView = { z: 1, x: 0, y: 0 };
+  /** A new zoom is on its way to the screen: the layer waits for it. */
+  let drawing = false;
   let origin = { x: 0, y: 0 };
   let handlers = {
     tap: (_x: number, _y: number) => {},
-    zoom: (_f: number, _cx?: number, _cy?: number) => {},
     hover: (_x: number, _y: number) => {},
-    z: 1,
   };
   let drag: {
     start: { x: number; y: number };
     moved: boolean;
-    pinch?: { d: number; z: number };
+    pinch?: { from: Fingers; view: MapView };
   } | null = null;
-  const set = (x: number, y: number) => {
-    at = { x, y };
-    pan.setValue(at);
+  const show = (next: MapView) => {
+    view = next;
+    drawing = true;
+    draw(next);
   };
   const responder = PanResponder.create({
     onStartShouldSetPanResponder: () => true,
-    onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) + Math.abs(g.dy) > 6,
+    // two fingers are always the map's, even when one of them is on a pin
+    onMoveShouldSetPanResponder: (_, g) =>
+      g.numberActiveTouches > 1 || Math.abs(g.dx) + Math.abs(g.dy) > 6,
     onPanResponderGrant: () => {
-      drag = { start: { ...at }, moved: false };
+      drag = { start: { x: view.x, y: view.y }, moved: false };
     },
     onPanResponderMove: (e, g) => {
       if (!drag) return;
       const touches = e.nativeEvent.touches;
       if (touches && touches.length === 2) {
-        const d = Math.hypot(
-          touches[0].pageX - touches[1].pageX,
-          touches[0].pageY - touches[1].pageY,
-        );
-        if (!drag.pinch) drag.pinch = { d, z: handlers.z };
-        else handlers.zoom((drag.pinch.z * d) / drag.pinch.d / handlers.z);
+        const [a, b] = touches;
+        const to = {
+          x: (a.pageX + b.pageX) / 2 - origin.x,
+          y: (a.pageY + b.pageY) / 2 - origin.y,
+          d: Math.hypot(a.pageX - b.pageX, a.pageY - b.pageY),
+        };
+        drag.pinch ??= { from: to, view };
         drag.moved = true;
+        show(pinchView(drag.pinch.view, drag.pinch.from, to));
         return;
       }
+      if (drag.pinch) {
+        // one finger is left: it goes on moving the map from where the two put it
+        drag.pinch = undefined;
+        drag.start = { x: view.x - g.dx, y: view.y - g.dy };
+      }
       if (!drag.moved && Math.abs(g.dx) + Math.abs(g.dy) > 6) drag.moved = true;
-      if (drag.moved && !drag.pinch) set(drag.start.x + g.dx, drag.start.y + g.dy);
+      if (!drag.moved) return;
+      view = { ...view, x: drag.start.x + g.dx, y: drag.start.y + g.dy };
+      if (!drawing) pan.setValue({ x: view.x, y: view.y });
     },
     onPanResponderRelease: (e) => {
       const d = drag;
@@ -212,21 +238,61 @@ export function createMapControl() {
   return {
     pan,
     panHandlers: responder.panHandlers,
-    at: () => at,
-    set,
+    view: () => view,
+    show,
+    /** Zoom by a factor around a point of the screen. */
+    zoom: (f: number, cx: number, cy: number) => show(zoomView(view, f, cx, cy)),
+    /** The screen has laid the map out for `v`: the layer goes where that zoom wants it. */
+    drawn: (v: MapView) => {
+      drawing = v.z !== view.z;
+      const to = drawing ? v : view;
+      pan.setValue({ x: to.x, y: to.y });
+    },
     setOrigin: (x: number, y: number) => {
       origin = { x, y };
     },
     use: (next: typeof handlers) => {
       handlers = next;
     },
-    zoom: (f: number, cx?: number, cy?: number) => handlers.zoom(f, cx, cy),
     hover: (x: number, y: number) => handlers.hover(x, y),
   };
 }
 
+/** The mouse over a map on the web: the wheel zooms, and the pointer reports where it is. */
+export function useMapMouse(
+  root: RefObject<View | null>,
+  map: ReturnType<typeof createMapControl>,
+  /** The map is on the screen. */
+  on = true,
+) {
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    const node = root.current as unknown as HTMLElement | null;
+    if (!node?.addEventListener) return;
+    const wheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const f = wheelZoom(e);
+      if (f === 1) return;
+      const r = node.getBoundingClientRect();
+      map.zoom(f, e.clientX - r.left, e.clientY - r.top);
+    };
+    const move = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse') return;
+      const r = node.getBoundingClientRect();
+      map.hover(e.clientX - r.left, e.clientY - r.top);
+    };
+    node.addEventListener('wheel', wheel, { passive: false });
+    node.addEventListener('pointermove', move);
+    return () => {
+      node.removeEventListener('wheel', wheel);
+      node.removeEventListener('pointermove', move);
+    };
+  }, [root, map, on]);
+}
+
 export function PaintedCity() {
   const insets = useSafeAreaInsets();
+  const barsTop = useBarsTop();
   const reduced = useReducedMotion();
   const gameOn = useGameOn();
   const gymId = useData((s) => s.profile?.home_gym_id ?? null);
@@ -259,15 +325,17 @@ export function PaintedCity() {
   const [fitted, setFitted] = useState(false);
   /** The bottom panel's height: the zoom buttons sit above it, whatever it shows. */
   const [panelH, setPanelH] = useState(140);
-  const [z, setZ] = useState(1);
-  const [map] = useState(createMapControl);
+  const [view, setView] = useState<MapView>({ z: 1, x: 0, y: 0 });
+  const [map] = useState(() => createMapControl(setView));
+  useLayoutEffect(() => map.drawn(view), [map, view]);
+  const z = view.z;
   const rootRef = useRef<View>(null);
   const wide = box.w >= 700;
   // the arena is the chosen place until the player picks another
   const chosen = selected ?? (mode === 'view' ? (root?.key ?? null) : null);
 
   // ── fitting the city into the screen ──
-  const sheetSpace = insets.bottom + space.tabBarBottom + space.tabBarHeight + 150;
+  const sheetSpace = barsTop + 150;
   const topSpace = insets.top + 96;
   const fit = (list = city, w = box.w, h = box.h) => {
     if (!w || !h || !list.length) return;
@@ -278,8 +346,11 @@ export function PaintedCity() {
     const y1 = Math.max(...boxes.map((b) => b.top + b.height)) + THICK + 20;
     const availH = Math.max(160, h - topSpace - sheetSpace);
     const zoom = Math.min(1.4, Math.max(0.3, Math.min(w / (x1 - x0), availH / (y1 - y0))));
-    setZ(zoom);
-    map.set(w / 2 - ((x0 + x1) / 2) * zoom, topSpace + availH / 2 - ((y0 + y1) / 2) * zoom);
+    map.show({
+      z: zoom,
+      x: w / 2 - ((x0 + x1) / 2) * zoom,
+      y: topSpace + availH / 2 - ((y0 + y1) / 2) * zoom,
+    });
   };
   const onLayout = (e: LayoutChangeEvent) => {
     const { width, height } = e.nativeEvent.layout;
@@ -292,17 +363,12 @@ export function PaintedCity() {
       fit(city, width, height);
     }
   };
-  const zoomBy = (f: number, cx = box.w / 2, cy = box.h / 2) => {
-    const next = Math.min(2.5, Math.max(0.3, z * f));
-    const p = map.at();
-    map.set(cx - ((cx - p.x) / z) * next, cy - ((cy - p.y) / z) * next);
-    setZ(next);
-  };
+  const zoomBy = (f: number) => map.zoom(f, box.w / 2, box.h / 2);
 
   // ── turning a point on the screen into a tile ──
   const toWorld = (sx: number, sy: number): [number, number] => {
-    const p = map.at();
-    return [(sx - p.x) / z, (sy - p.y) / z];
+    const v = map.view();
+    return [(sx - v.x) / v.z, (sy - v.y) / v.z];
   };
   const tileAt = (sx: number, sy: number): [number, number] => {
     const [x, y] = toWorld(sx, sy);
@@ -371,31 +437,9 @@ export function PaintedCity() {
     if (!ghost || g.i !== ghost.i || g.j !== ghost.j) setGhost(g);
   };
   useEffect(() => {
-    map.use({ tap, zoom: zoomBy, hover, z });
+    map.use({ tap, hover });
   });
-
-  // on the web: the mouse wheel zooms, and the pointer moves the ghost
-  useEffect(() => {
-    if (Platform.OS !== 'web') return;
-    const node = rootRef.current as unknown as HTMLElement | null;
-    if (!node?.addEventListener) return;
-    const wheel = (e: WheelEvent) => {
-      e.preventDefault();
-      const r = node.getBoundingClientRect();
-      map.zoom(e.deltaY < 0 ? 1.12 : 0.89, e.clientX - r.left, e.clientY - r.top);
-    };
-    const move = (e: PointerEvent) => {
-      if (e.pointerType !== 'mouse') return;
-      const r = node.getBoundingClientRect();
-      map.hover(e.clientX - r.left, e.clientY - r.top);
-    };
-    node.addEventListener('wheel', wheel, { passive: false });
-    node.addEventListener('pointermove', move);
-    return () => {
-      node.removeEventListener('wheel', wheel);
-      node.removeEventListener('pointermove', move);
-    };
-  }, [map]);
+  useMapMouse(rootRef, map);
 
   // ── what is drawn ──
   const shown = city.filter((p) => !(placing?.moving === p.key));
@@ -448,7 +492,7 @@ export function PaintedCity() {
     .sort((a, b) => Number(a.on) - Number(b.on) || a.depth - b.depth);
 
   // ── the bottom panel ──
-  const panelBottom = insets.bottom + space.tabBarBottom + space.tabBarHeight + 12;
+  const panelBottom = barsTop + 12;
   const enterPlace = (place: Place) => {
     if (place.to) router.push(place.to);
     else toast(`${place.title} is coming soon.`);
@@ -456,7 +500,12 @@ export function PaintedCity() {
 
   return (
     <View style={styles.root}>
-      <View ref={rootRef} style={StyleSheet.absoluteFill} onLayout={onLayout} {...map.panHandlers}>
+      <View
+        ref={rootRef}
+        style={[StyleSheet.absoluteFill, WEB_MAP]}
+        onLayout={onLayout}
+        {...map.panHandlers}
+      >
         <Animated.View
           style={[
             styles.layer,
@@ -699,7 +748,14 @@ export function PaintedCity() {
                 setGhost(null);
                 setSelected(root?.key ?? null);
               }}
-              onReset={() => {
+              onReset={async () => {
+                const ok = await confirm({
+                  title: 'Start your city again?',
+                  message: 'Everything you placed goes away. The first buildings stay.',
+                  confirmLabel: 'Reset',
+                  destructive: true,
+                });
+                if (!ok) return;
                 setCity(startingCity());
                 setPlacing(null);
                 setGhost(null);

@@ -98,4 +98,28 @@ describe('stats', () => {
     expect(l.spark).toHaveLength(2);
     expect(l.gain).toBe(6.5); // 95×8 (120.3) − 90×8 (114) = 6.3 → 6.5
   });
+
+  it('goes by reps for an exercise never done with a weight', () => {
+    const now = new Date(2025, 8, 30);
+    const all = [
+      session('a', new Date(2025, 8, 1), [set('a', 'pushup', 0, 12), set('a', 'pushup', 0, 15, 2)]),
+      session('b', new Date(2025, 8, 20), [set('b', 'pushup', 0, 20)]),
+    ];
+    const [l] = liftsSummary(all, now);
+    expect(l.reps).toBe(true);
+    expect(l.best.reps).toBe(20);
+    expect(l.spark).toEqual([15, 20]);
+    expect(l.gain).toBe(5);
+  });
+
+  it('goes by 1RM as soon as one session had a weight', () => {
+    const now = new Date(2025, 8, 30);
+    const all = [
+      session('a', new Date(2025, 8, 1), [set('a', 'dips', 0, 12)]),
+      session('b', new Date(2025, 8, 20), [set('b', 'dips', 10, 8)]),
+    ];
+    const [l] = liftsSummary(all, now);
+    expect(l.reps).toBe(false);
+    expect(l.best.weight).toBe(10);
+  });
 });

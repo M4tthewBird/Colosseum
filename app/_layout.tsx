@@ -16,6 +16,7 @@ import { refreshPush } from '@/features/push/push';
 import { GymConfirmHost } from '@/features/gyms/GymConfirm';
 import { SpotlightHost } from '@/features/onboarding/Spotlight';
 import { Tour } from '@/features/onboarding/Tour';
+import { RestAlarm } from '@/features/workout/RestAlarm';
 import { WorkoutGuard } from '@/features/workout/WorkoutGuard';
 import { startSync } from '@/lib/sync';
 import { useData } from '@/stores/data';
@@ -23,7 +24,17 @@ import { colors } from '@/theme/tokens';
 
 const queryClient = new QueryClient({
   defaultOptions: {
-    queries: { staleTime: 30_000, retry: 1, refetchOnWindowFocus: true },
+    queries: {
+      staleTime: 30_000,
+      retry: 1,
+      refetchOnWindowFocus: true,
+      // Without a connection (a gym in a basement) a list asks anyway and says "Are you online?".
+      // Left to wait in silence it looked like an empty one: no duels, no friends, no ludus.
+      networkMode: 'always',
+      refetchOnReconnect: true,
+    },
+    // A tap that needs the server says so at once instead of doing nothing until the signal is back.
+    mutations: { networkMode: 'always' },
   },
 });
 
@@ -111,6 +122,7 @@ export default function RootLayout() {
         {ready && signedIn ? <SpotlightHost /> : null}
         {ready && signedIn ? <GymConfirmHost /> : null}
         {ready && signedIn ? <WorkoutGuard /> : null}
+        {ready && signedIn ? <RestAlarm /> : null}
         {ready && signedIn ? <SetOwnPassword /> : null}
         <ToastHost />
         <ConfirmHost />

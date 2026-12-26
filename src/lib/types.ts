@@ -40,6 +40,9 @@ export interface Exercise {
   tier?: 'S' | 'A' | 'B' | null;
 }
 
+/** Planned sets of one exercise; the database refuses more. */
+export const MAX_SETS = 20;
+
 export interface ProgramExercise {
   id: string;
   exercise_id: string;

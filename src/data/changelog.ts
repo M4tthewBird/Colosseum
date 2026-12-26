@@ -8,6 +8,25 @@ import type { Release } from '@/lib/changelog';
 
 export const CHANGELOG: Release[] = [
   {
+    id: '2026-12-26',
+    date: '2026-12-26',
+    title: 'Your whole history, and rest that rings',
+    items: [
+      'Long histories load completely. With more than about 1,000 sets the app could miss some of them, and your bests, XP and badges with them. They come back when you open the app.',
+      'A number you change or a workout you finish at the very moment the app is saving no longer gets lost.',
+      'When your program ends, you can start it again from week 1. Its light last week, with half the sets, used to go on.',
+      'Rest rings wherever you are in the app, and the Resume workout bar counts it down.',
+      'Typing and ticking sets is quicker when you have a long history, and opening the app uses less data.',
+      'Push-ups and other exercises without a weight show your best reps instead of 0 kg.',
+      'Adding a gym shows the ones already in Colosseum, so nobody adds it twice.',
+      'Signing out saves what is still waiting first, and tells you only about what could not be saved.',
+      'Without a signal, the Forum, friends, duels and your ludus say so instead of looking empty, and load by themselves once you are back online.',
+      'Two fingers zoom and move the city and the training grounds, and the rest of the screen stays as it is. On a laptop, a trackpad zooms as gently as a mouse.',
+      'When a tribe attack ends, Today shows for a day how it went. If they beat you, that is where you take revenge for free.',
+      'The app on your phone keeps only its current version for offline use, so it no longer takes more space with every update.',
+    ],
+  },
+  {
     id: '2026-12-25',
     date: '2026-12-25',
     title: 'Find your way around the game',

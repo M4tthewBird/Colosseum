@@ -261,6 +261,17 @@ export function normalizeCity(s: string): string {
 export const BUILT_IN_CITIES: string[] = [...new Set([...CZ, ...SK])];
 
 /**
+ * A typed city in the spelling the others use ("brno " → "Brno", "plzen" → "Plzeň"). The map and
+ * tribe attacks go by the exact name, so a gym in "brno" would be alone in a city of its own.
+ */
+export function canonicalCity(typed: string, known: string[] = []): string {
+  const key = normalizeCity(typed);
+  return (
+    [...BUILT_IN_CITIES, ...known].find((c) => normalizeCity(c) === key)?.trim() ?? typed.trim()
+  );
+}
+
+/**
  * Up to `limit` cities for the typed text: names that start with it first, then names where a
  * word starts with it, then any match. Known cities (from existing gyms) are merged in.
  */

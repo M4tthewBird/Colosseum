@@ -3,9 +3,9 @@
  * live in the data store. Both are persisted, so killing the app mid-workout loses nothing.
  */
 import { create } from 'zustand';
-import { createJSONStorage, persist } from 'zustand/middleware';
+import { persist } from 'zustand/middleware';
 
-import { safeStorage } from '@/lib/storage';
+import { lazyStorage } from '@/lib/storage';
 
 export interface PlannedExercise {
   exercise_id: string;
@@ -55,6 +55,6 @@ export const useWorkout = create<WorkoutState>()(
       setMinimized: (minimized) => set({ minimized }),
       end: () => set({ sessionId: null, plan: [], current: 0, restEndsAt: null, minimized: false }),
     }),
-    { name: 'colosseum-workout', storage: createJSONStorage(() => safeStorage) },
+    { name: 'colosseum-workout', storage: lazyStorage() },
   ),
 );

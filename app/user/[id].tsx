@@ -16,6 +16,7 @@ import { useUserBadges } from '@/features/badges/hooks';
 import { useGameProfile } from '@/features/game/api';
 import { useGameOn } from '@/features/game/gameMode';
 import { LevelLine } from '@/features/game/GameViews';
+import { errorText } from '@/lib/errors';
 import { leagueFor, levelFromXp } from '@/lib/game/levels';
 import { LiftsView } from '@/features/profile/LiftsView';
 import { useFriendAction, useUserPage } from '@/features/social/api';
@@ -57,7 +58,7 @@ export default function UserPage() {
           toast(msg);
           void page.refetch();
         },
-        onError: (e) => toast(e.message),
+        onError: (e) => toast(errorText(e)),
       },
     );
 

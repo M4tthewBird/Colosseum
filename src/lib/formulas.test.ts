@@ -70,6 +70,10 @@ describe('formatting', () => {
   it('formats kg', () => {
     expect(formatKg(97.5)).toBe('97.5');
     expect(formatKg(100)).toBe('100');
+    expect(formatKg(82.44)).toBe('82.4');
+    // Quarters are real weights (a single 1.25 kg plate), so they are not rounded away.
+    expect(formatKg(41.25)).toBe('41.25');
+    expect(formatKg(41.75)).toBe('41.75');
   });
   it('formats schemes', () => {
     expect(formatScheme(4, 6, 8)).toBe('4 × 6–8');

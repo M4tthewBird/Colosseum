@@ -6,6 +6,7 @@ import { FillButton } from '@/components/Buttons';
 import { FieldHint, FormGroup, FormRow } from '@/components/Form';
 import { Bell } from '@/components/icons';
 import { Segmented } from '@/components/Segmented';
+import { errorText } from '@/lib/errors';
 import { toast } from '@/stores/ui';
 import { colors, type } from '@/theme/tokens';
 import { disablePush, enablePush, sendTestPush, usePushState, type PushState } from './push';
@@ -34,7 +35,7 @@ export function NotificationSettings() {
       if (on && next === 'on') toast('Notifications on');
       if (on && next === 'blocked') toast('Notifications are blocked in your settings');
     } catch (e) {
-      toast(e instanceof Error ? e.message : 'Could not turn notifications on');
+      toast(errorText(e));
     } finally {
       setBusy(false);
     }
@@ -48,7 +49,7 @@ export function NotificationSettings() {
         sent ? 'Sent. It should arrive in a moment.' : 'No device got it. Turn off and on again.',
       );
     } catch (e) {
-      toast(e instanceof Error ? e.message : 'Could not send');
+      toast(errorText(e));
     } finally {
       setBusy(false);
     }

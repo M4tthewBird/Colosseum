@@ -12,6 +12,7 @@ import { Header, Screen } from '@/components/Screen';
 import { Sheet } from '@/components/Sheet';
 import { duplicateProgram, isSavedWorkout } from '@/features/programs/ops';
 import { PhaseStrip } from '@/features/programs/PhaseStrip';
+import { ProgramDone } from '@/features/programs/ProgramDone';
 import { TemplateList } from '@/features/programs/TemplatePicker';
 import { phaseFor } from '@/lib/periodization';
 import { useFinishedSessions } from '@/features/training/hooks';
@@ -19,6 +20,7 @@ import { weekdayLetter } from '@/lib/dates';
 import {
   completedWorkouts,
   plannedWorkouts,
+  programOver,
   programWeek,
   weekStrip,
   weeklyTarget,
@@ -122,7 +124,8 @@ function ActiveCard({
   onMenu: () => void;
 }) {
   const week = programWeek(program);
-  const phase = phaseFor(program.phases, week);
+  const over = programOver(program);
+  const phase = over ? null : phaseFor(program.phases, week);
   const done = completedWorkouts(program, sessions);
   const planned = plannedWorkouts(program);
   const strip = weekStrip(program, sessions);
@@ -146,7 +149,9 @@ function ActiveCard({
       <View style={{ gap: 6 }}>
         <View style={styles.row}>
           <Text style={type.small}>
-            Week {week} of {program.weeks}
+            {over
+              ? `${program.weeks} week${program.weeks === 1 ? '' : 's'} done`
+              : `Week ${week} of ${program.weeks}`}
             {phase ? ` · ${phase.name}` : ''}
           </Text>
           <Text style={type.small}>
@@ -155,7 +160,11 @@ function ActiveCard({
         </View>
         <ProgressBar value={planned ? done / planned : 0} />
       </View>
-      {program.phases.length > 1 ? <PhaseStrip phases={program.phases} week={week} /> : null}
+      {over ? (
+        <ProgramDone program={program} />
+      ) : program.phases.length > 1 ? (
+        <PhaseStrip phases={program.phases} week={week} />
+      ) : null}
       <View style={styles.strip} accessibilityLabel="This week">
         {strip.map((d) => (
           <View key={d.weekday} style={styles.stripDay}>

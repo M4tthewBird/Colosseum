@@ -11,14 +11,14 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { colors, space, type } from '@/theme/tokens';
+import { useBarsTop } from './bars';
 import { ScreenGlow } from './Charts';
 
 export const MAX_WIDTH = 520;
 
 /** Space the floating tab bar (and the resume bar) takes at the bottom. */
 export function useTabBarSpace(extra = 0): number {
-  const insets = useSafeAreaInsets();
-  return insets.bottom + space.tabBarBottom + space.tabBarHeight + 24 + extra;
+  return useBarsTop() + 24 + extra;
 }
 
 export function useTopPadding(): number {

@@ -9,7 +9,7 @@ import { ListGroup, ListRow } from '@/components/List';
 import { SearchField } from '@/components/SearchField';
 import { Sheet } from '@/components/Sheet';
 import { searchGyms, useGymCities } from '@/features/social/api';
-import { normalizeCity, suggestCities } from '@/lib/cities';
+import { canonicalCity, normalizeCity, suggestCities } from '@/lib/cities';
 import type { Gym } from '@/lib/types';
 import { colors, type } from '@/theme/tokens';
 
@@ -46,6 +46,15 @@ export function GymPicker({
     enabled: visible,
   });
 
+  // Someone may have added it already: a second one would split its members in two.
+  const typed = name.trim();
+  const same = useQuery({
+    queryKey: ['gyms', typed],
+    queryFn: () => searchGyms(typed),
+    enabled: visible && adding && typed.length >= 3,
+  });
+  const twins = adding && typed.length >= 3 ? (same.data ?? []).slice(0, 3) : [];
+
   const close = () => {
     setAdding(false);
     onClose();
@@ -60,7 +69,7 @@ export function GymPicker({
         doneLabel="Add"
         doneDisabled={name.trim().length < 2}
         onDone={() => {
-          onPick({ name: name.trim(), city: city.trim() });
+          onPick({ name: typed, city: canonicalCity(city, knownCities.data) });
           setAdding(false);
           setName('');
           setCity('');
@@ -103,6 +112,31 @@ export function GymPicker({
               />
             ))}
           </ListGroup>
+        ) : null}
+        {twins.length > 0 ? (
+          <View style={{ gap: 8 }}>
+            <Text style={[type.caption, { paddingHorizontal: 4 }]}>
+              Already in Colosseum. Is it one of these?
+            </Text>
+            <ListGroup>
+              {twins.map((g) => (
+                <ListRow
+                  key={g.id}
+                  height={56}
+                  chevron={false}
+                  title={g.name}
+                  subtitle={g.city ?? undefined}
+                  accessibilityLabel={`Use ${g.name}${g.city ? ` in ${g.city}` : ''}`}
+                  onPress={() => {
+                    onPick(g);
+                    setName('');
+                    setCity('');
+                    close();
+                  }}
+                />
+              ))}
+            </ListGroup>
+          </View>
         ) : null}
       </Sheet>
     );

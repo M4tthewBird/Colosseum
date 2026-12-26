@@ -57,6 +57,22 @@ export function programWeek(program: Program, now: Date = new Date()): number {
   return Math.min(Math.max(w, 1), program.weeks);
 }
 
+/**
+ * Every week of the program is behind: its last week ended on a Sunday before today. From then on
+ * its phases no longer apply, or the lighter last week (half the sets) would go on for good.
+ */
+export function programOver(program: Program, now: Date = new Date()): boolean {
+  if (!program.started_on) return false;
+  return weeksBetween(fromLocalDate(program.started_on), now) >= program.weeks;
+}
+
+/** "PPL · week 3 of 8", "PPL · 8 weeks done". */
+export function programLine(program: Program, now: Date = new Date()): string {
+  return programOver(program, now)
+    ? `${program.name} · ${program.weeks} week${program.weeks === 1 ? '' : 's'} done`
+    : `${program.name} · week ${programWeek(program, now)} of ${program.weeks}`;
+}
+
 export function plannedWorkouts(program: Program): number {
   return weeklyTarget(program) * program.weeks;
 }

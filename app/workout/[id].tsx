@@ -25,10 +25,11 @@ import {
   addSuperset,
   discardWorkout,
   finishWorkout,
-  restAlert,
+  isLogged,
   swapExercise,
   type Summary,
 } from '@/features/workout/actions';
+import { useFinishedSessions } from '@/features/training/hooks';
 import { useLoader } from '@/features/workout/bodyweight';
 import { MachineWeightSheet } from '@/features/workout/MachineWeight';
 import { WorkoutSummary } from '@/features/workout/WorkoutSummary';
@@ -40,7 +41,7 @@ import { formatKg, formatRest, formatScheme } from '@/lib/formulas';
 import { rpeHint } from '@/lib/periodization';
 import { suggestNextExercises } from '@/lib/nextExercise';
 import { similarExercises } from '@/lib/similar';
-import { finished, historyBests } from '@/lib/stats';
+import { historyBests } from '@/lib/stats';
 import { groupPlan } from '@/lib/supersets';
 import type { Session } from '@/lib/types';
 import { useNow } from '@/lib/useNow';
@@ -85,7 +86,8 @@ function ActiveWorkout({
   const current = useWorkout((s) => s.current);
   const setCurrent = useWorkout((s) => s.setCurrent);
   const exercises = useData((s) => s.exercises);
-  const allSessions = useData((s) => s.sessions);
+  // Everything before this workout; it stays the same array while sets are ticked and typed.
+  const history = useFinishedSessions();
   const [pageW, setPageW] = useState(0);
   const [picker, setPicker] = useState(false);
   const [info, setInfo] = useState<PlannedExercise | null>(null);
@@ -97,20 +99,12 @@ function ActiveWorkout({
 
   const ordered = useMemo(() => [...plan].sort((a, b) => a.position - b.position), [plan]);
   const load = useLoader();
-  const bests = useMemo(
-    () => historyBests(Object.values(allSessions).map(load), session.id),
-    [allSessions, session.id, load],
-  );
+  const bests = useMemo(() => historyBests(history.map(load)), [history, load]);
   const groups = useMemo(() => groupPlan(ordered), [ordered]);
   // What usually comes next in workouts like this one.
   const suggestions = useMemo(
-    () =>
-      suggestNextExercises(
-        [...new Set(ordered.map((p) => p.exercise_id))],
-        finished(Object.values(allSessions)).filter((s) => s.id !== session.id),
-        exercises,
-      ),
-    [ordered, allSessions, session.id, exercises],
+    () => suggestNextExercises([...new Set(ordered.map((p) => p.exercise_id))], history, exercises),
+    [ordered, history, exercises],
   );
   // Top-rated exercises for the same muscle, when swapping one.
   const swapping = ordered.find((p) => p.position === swapFor)?.exercise_id;
@@ -163,7 +157,7 @@ function ActiveWorkout({
   };
 
   const finish = async () => {
-    const done = session.sets.filter((s) => s.done).length;
+    const done = session.sets.filter(isLogged).length;
     if (done === 0) {
       const ok = await confirm({
         title: 'Discard workout?',
@@ -201,7 +195,7 @@ function ActiveWorkout({
   };
   const pageProps = {
     session,
-    sessions: Object.values(allSessions),
+    sessions: history,
     exercises,
     bests,
     onInfo: setInfo,
@@ -419,20 +413,19 @@ function Elapsed({ startedAt }: { startedAt: string }) {
   return <>{formatClock((now - new Date(startedAt).getTime()) / 1000)}</>;
 }
 
-/** Rest countdown; alerts (vibration + bar pulse) once when it reaches zero. */
+/** Rest countdown. RestAlarm rings at zero; here the bar pulses with it. */
 function RestReadout({ onFinished }: { onFinished: () => void }) {
   const restEndsAt = useWorkout((s) => s.restEndsAt);
   const stopRest = useWorkout((s) => s.stopRest);
   const now = useNow(!!restEndsAt, 250);
   const restLeft = restEndsAt ? Math.max(0, Math.ceil((restEndsAt - now) / 1000)) : null;
 
+  const ending = useRef<number | null>(null);
   useEffect(() => {
-    if (restEndsAt && now >= restEndsAt) {
-      stopRest();
-      restAlert();
-      onFinished();
-    }
-  }, [now, restEndsAt, stopRest, onFinished]);
+    // It ran out by itself (a tap skips it earlier).
+    if (ending.current && !restEndsAt && Date.now() >= ending.current) onFinished();
+    ending.current = restEndsAt;
+  }, [restEndsAt, onFinished]);
 
   return (
     <Pressable

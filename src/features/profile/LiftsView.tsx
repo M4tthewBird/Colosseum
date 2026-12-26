@@ -4,6 +4,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { Sparkline } from '@/components/Charts';
 import { Glass } from '@/components/Glass';
 import { ListGroup, ListRow } from '@/components/List';
+import { isBodyweightLift, liftWeight } from '@/lib/bodyweight';
 import { formatKg, formatVolume } from '@/lib/formulas';
 import { liftsSummary, totalPrs, totalVolume } from '@/lib/stats';
 import type { Exercise, Session } from '@/lib/types';
@@ -45,12 +46,17 @@ export function LiftsView({
         <ListGroup>
           {lifts.map((l) => {
             const name = exercises[l.exerciseId]?.name ?? 'Exercise';
+            // Without my bodyweight added (someone else's profile), a pull-up shows its extra kg.
+            const kg = liftWeight(l.best.weight, !load && isBodyweightLift(name), true);
+            const bw = kg === 'BW';
             return (
               <ListRow
                 key={l.exerciseId}
                 height={58}
                 title={name}
-                subtitle={`Best ${formatKg(l.best.weight)} kg × ${l.best.reps}`}
+                subtitle={
+                  l.reps && !bw ? `Best ${l.best.reps} reps` : `Best ${kg} × ${l.best.reps}`
+                }
                 onPress={onPressExercise ? () => onPressExercise(l.exerciseId) : undefined}
                 chevron={!!onPressExercise}
                 right={
@@ -61,12 +67,12 @@ export function LiftsView({
                       height={22}
                       strokeWidth={2}
                       dot={false}
-                      accessibilityLabel={`${name} estimated 1RM trend`}
+                      accessibilityLabel={`${name} ${l.reps ? 'reps' : 'estimated 1RM'} trend`}
                     />
                     <Text style={styles.gain}>
                       {l.gain == null
                         ? '—'
-                        : `${l.gain >= 0 ? '+' : '−'}${formatKg(Math.abs(l.gain))} kg`}
+                        : `${l.gain >= 0 ? '+' : '−'}${formatKg(Math.abs(l.gain))}${l.reps ? '' : ' kg'}`}
                     </Text>
                   </>
                 }

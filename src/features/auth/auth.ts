@@ -70,6 +70,8 @@ async function onSignedIn(userId: string, email?: string, metadata?: Record<stri
   } catch (e) {
     console.warn('[auth] pull failed (offline?)', e);
   }
+  // Signed out while the data was loading: do not sign them back in.
+  if (useData.getState().userId !== userId) return;
   useAuth.setState(signedIn);
 }
 

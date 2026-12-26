@@ -6,8 +6,10 @@ import { FillButton, IconButton, TextButton } from '@/components/Buttons';
 import { GlassCard } from '@/components/Glass';
 import { askGym } from '@/features/gyms/GymConfirm';
 import { TourTarget } from '@/features/onboarding/TourTarget';
+import { ProgramDone } from '@/features/programs/ProgramDone';
 import { openWorkout } from '@/features/workout/actions';
 import { estimateMinutes } from '@/lib/formulas';
+import { programOver } from '@/lib/programs';
 import type { ProgramDay } from '@/lib/types';
 import { useData } from '@/stores/data';
 import { confirm } from '@/stores/ui';
@@ -105,6 +107,7 @@ export function UpNextCard({ variant }: { variant: 'today' | 'workouts' }) {
           />
         ) : null}
       </TourTarget>
+      {programOver(program) ? <ProgramDone program={program} /> : null}
     </GlassCard>
   );
 }

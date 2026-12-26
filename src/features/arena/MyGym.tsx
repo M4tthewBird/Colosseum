@@ -39,6 +39,7 @@ import { CommentActions } from '@/features/social/CommentActions';
 import { CURATED_EXERCISES } from '@/data/curated';
 import { challengeExercisesText, challengeVariants } from '@/lib/challenge';
 import { fromLocalDate, formatDuration, startOfDay, timeAgo } from '@/lib/dates';
+import { errorText } from '@/lib/errors';
 import { formatVolume, parseNumber } from '@/lib/formulas';
 import { distanceText, paceText, sportOf } from '@/lib/cardio';
 import { useData } from '@/stores/data';
@@ -68,7 +69,7 @@ export function MyGym({ gymId }: { gymId: string | null }) {
               const gym = 'id' in g ? g : await createGym(g.name, g.city);
               saveProfile({ ...profile, home_gym_id: gym.id });
             } catch (e) {
-              toast(e instanceof Error ? e.message : 'Could not save the gym');
+              toast(errorText(e));
             }
           }}
         />
@@ -93,7 +94,7 @@ function TrainingNow({ gymId }: { gymId: string }) {
     <Glass radius={22} style={styles.now}>
       <View style={styles.nowLeft}>
         <View style={styles.dot} />
-        <Text style={type.bodyStrong}>{now.isLoading ? '…' : `${list.length} training now`}</Text>
+        <Text style={type.bodyStrong}>{now.data ? `${list.length} training now` : '…'}</Text>
       </View>
       <View style={{ flexDirection: 'row' }}>
         {shown.map((u, i) => (
@@ -121,7 +122,8 @@ function ChallengeCard({ gymId }: { gymId: string }) {
   const c = useChallenge(gymId);
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState(false);
-  if (c.isLoading) return null;
+  // Not known yet, or not loaded (offline): no offer to start one that may be running already.
+  if (c.data === undefined) return null;
   if (!c.data) {
     return (
       <>
@@ -276,7 +278,7 @@ function EditChallengeSheet({
       },
       onError: (e) => {
         setAsking(false);
-        toast(e.message);
+        toast(errorText(e));
       },
     });
   };
@@ -296,7 +298,7 @@ function EditChallengeSheet({
               toast('Challenge updated');
               onClose();
             },
-            onError: (e) => toast(e.message),
+            onError: (e) => toast(errorText(e)),
           },
         )
       }
@@ -374,7 +376,7 @@ function NewChallengeSheet({
                 toast('Challenge started');
                 onClose();
               },
-              onError: (e) => toast(e.message),
+              onError: (e) => toast(errorText(e)),
             },
           )
         }
@@ -399,7 +401,7 @@ function NewChallengeSheet({
             min={1}
             max={90}
             onChange={setDays}
-            format={(d) => `${d} days`}
+            format={(d) => `${d} day${d === 1 ? '' : 's'}`}
           />
         </FormGroup>
         <Segmented
@@ -439,7 +441,7 @@ function FeedList() {
   const feed = useFeed();
   const [comments, setComments] = useState<string | null>(null);
   if (feed.isLoading) return <Text style={[type.caption, { textAlign: 'center' }]}>Loading…</Text>;
-  if (feed.isError) {
+  if (feed.isError && !feed.data) {
     return (
       <Text style={[type.caption, { textAlign: 'center' }]}>
         Could not load the feed. Are you online?
@@ -546,7 +548,7 @@ function CommentsSheet({ sessionId, onClose }: { sessionId: string | null; onClo
     if (!text || !sessionId) return;
     add.mutate(
       { sessionId, body: text },
-      { onSuccess: () => setBody(''), onError: (e) => toast(e.message) },
+      { onSuccess: () => setBody(''), onError: (e) => toast(errorText(e)) },
     );
   };
   return (

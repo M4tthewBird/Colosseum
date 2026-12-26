@@ -18,6 +18,7 @@ import { formatDuration, shortDate, weekdayName, isoWeekday } from '@/lib/dates'
 import { formatVolume, isSideSet, repsText, volume } from '@/lib/formulas';
 import { isCardio } from '@/lib/cardio';
 import { interleave, letter } from '@/lib/supersets';
+import { isWork } from '@/lib/warmups';
 import { useData } from '@/stores/data';
 import { confirm } from '@/stores/ui';
 import { colors, tabular, type } from '@/theme/tokens';
@@ -89,7 +90,8 @@ export default function SessionDetail() {
       <GlassCard style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
         <Stat value={dur} label="Duration" />
         <Stat value={formatVolume(volume(session.sets))} label="Volume" />
-        <Stat value={String(session.sets.filter((s) => s.done).length)} label="Sets" />
+        {/* Warm-ups count to nothing, here as in the summary. */}
+        <Stat value={String(session.sets.filter((s) => s.done && isWork(s)).length)} label="Sets" />
         <Stat value={String(session.pr_count)} label="PRs" accent={session.pr_count > 0} />
       </GlassCard>
       <TogetherCard session={session} />

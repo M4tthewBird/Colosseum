@@ -23,6 +23,7 @@ import { demoTogetherCount } from '@/features/together/api';
 import { addDays, startOfMonth, startOfWeek, toLocalDate } from '@/lib/dates';
 import { dotsCoefficient, e1rm, volume } from '@/lib/formulas';
 import { cardioMetricValue, isCardioMetric, isCardioTimeMetric } from '@/lib/cardio';
+import { everyRow, likeText, orValue } from '@/lib/rows';
 import { finished } from '@/lib/stats';
 import { isDemo, supabase } from '@/lib/supabase';
 import type { Gym, PublicUser, Session, SetEntry } from '@/lib/types';
@@ -118,7 +119,7 @@ export async function searchUsers(q: string): Promise<PublicUser[]> {
     await supabase
       .from('profiles')
       .select(PUBLIC_COLS)
-      .ilike('username', `%${term}%`)
+      .ilike('username', `%${likeText(term)}%`)
       .neq('id', me())
       .limit(20),
   ) as PublicUser[];
@@ -151,16 +152,22 @@ async function friendAction(action: FriendAction, other: PublicUser) {
     return;
   }
   const uid = me();
-  if (action === 'request') {
-    check(await supabase.from('friendships').insert({ requester_id: uid, addressee_id: other.id }));
-  } else if (action === 'accept') {
+  const accept = async () =>
     check(
       await supabase
         .from('friendships')
         .update({ status: 'accepted' })
         .eq('requester_id', other.id)
-        .eq('addressee_id', uid),
+        .eq('addressee_id', uid)
+        .select('requester_id'),
     );
+  if (action === 'request') {
+    // They asked meanwhile (this list was older): that makes us friends, not a second request.
+    if ((await accept()).length > 0) return;
+    check(await supabase.from('friendships').insert({ requester_id: uid, addressee_id: other.id }));
+  } else if (action === 'accept') {
+    // Taken back meanwhile: no row changes and nothing says so.
+    if ((await accept()).length === 0) throw new Error('This request is gone');
   } else {
     check(
       await supabase
@@ -404,7 +411,10 @@ export async function searchGyms(q: string): Promise<Gym[]> {
   const term = q.trim();
   if (isDemo) return demo.gyms.filter((g) => g.name.toLowerCase().includes(term.toLowerCase()));
   let query = supabase.from('gyms').select('id,name,city').order('name').limit(30);
-  if (term) query = query.or(`name.ilike.%${term}%,city.ilike.%${term}%`);
+  if (term) {
+    const like = orValue(`%${likeText(term)}%`);
+    query = query.or(`name.ilike.${like},city.ilike.${like}`);
+  }
   return check(await query) as Gym[];
 }
 
@@ -782,6 +792,8 @@ export function useFeed() {
 export function useToggleLike() {
   const qc = useQueryClient();
   return useMutation({
+    // The heart is red at once; without a connection the like waits for it instead of failing.
+    networkMode: 'online',
     mutationFn: async ({ sessionId, like }: { sessionId: string; like: boolean }) => {
       if (isDemo) {
         if (like) demo.liked.add(sessionId);
@@ -930,13 +942,15 @@ export function useUserPage(userId: string) {
           .not('finished_at', 'is', null)
           .order('started_at', { ascending: false })
           .limit(200),
-        supabase
-          .from('set_entries')
-          .select('*, workout_sessions!inner(user_id,finished_at)')
-          .eq('workout_sessions.user_id', userId)
-          .eq('done', true)
-          .not('workout_sessions.finished_at', 'is', null)
-          .limit(5000),
+        everyRow<SetEntry & { workout_sessions?: unknown }>(
+          () =>
+            supabase
+              .from('set_entries')
+              .select('*, workout_sessions!inner(user_id,finished_at)')
+              .eq('workout_sessions.user_id', userId)
+              .eq('done', true)
+              .not('workout_sessions.finished_at', 'is', null) as never,
+        ),
       ]);
       const p = check(profile) as unknown as PublicUser & { gyms: { name: string } | null };
       const r = (check(rel) as { requester_id: string; status: string }[])[0];
@@ -951,7 +965,7 @@ export function useUserPage(userId: string) {
                 ? 'outgoing'
                 : 'incoming';
       const bySession = new Map<string, SetEntry[]>();
-      for (const s of check(sets) as (SetEntry & { workout_sessions?: unknown })[]) {
+      for (const s of sets) {
         const { workout_sessions: _w, ...row } = s;
         const list = bySession.get(row.session_id) ?? [];
         list.push({ ...row, weight_kg: Number(row.weight_kg) });

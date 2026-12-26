@@ -75,7 +75,7 @@ export default function Forum() {
       </ScrollView>
       {posts.isLoading ? (
         <Text style={[type.caption, { textAlign: 'center', paddingVertical: 24 }]}>Loading…</Text>
-      ) : posts.isError ? (
+      ) : posts.isError && !posts.data ? (
         <Text style={[type.caption, { textAlign: 'center', paddingVertical: 24 }]}>
           Could not load the Forum. Are you online?
         </Text>

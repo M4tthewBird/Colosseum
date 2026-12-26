@@ -1,22 +1,17 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { Glass } from '@/components/Glass';
 import { Pencil } from '@/components/icons';
-import { finished } from '@/lib/stats';
+import { useFinishedSessions } from '@/features/training/hooks';
 import type { Session } from '@/lib/types';
-import { useData } from '@/stores/data';
 import { colors, type } from '@/theme/tokens';
 import { setNote } from './actions';
 
-/** The most recent note written for this exercise in an earlier finished workout. */
-export function lastNote(
-  sessions: Session[],
-  exerciseId: string,
-  excludeId: string,
-): string | null {
-  for (const s of finished(sessions)) {
-    if (s.id === excludeId || !s.notes) continue;
+/** The most recent note written for this exercise. `sessions`: finished workouts, newest first. */
+function lastNote(sessions: Session[], exerciseId: string): string | null {
+  for (const s of sessions) {
+    if (!s.notes) continue;
     const pos = s.sets.find((x) => x.exercise_id === exerciseId)?.exercise_position;
     const note = pos != null ? s.notes[String(pos)]?.trim() : undefined;
     if (note) return note;
@@ -34,11 +29,11 @@ export function ExerciseNote({
   position: number;
   exerciseId: string;
 }) {
-  const sessions = useData((s) => s.sessions);
+  const sessions = useFinishedSessions();
   const saved = session.notes?.[String(position)] ?? '';
   const [text, setText] = useState(saved);
   const [editing, setEditing] = useState(false);
-  const previous = lastNote(Object.values(sessions), exerciseId, session.id);
+  const previous = useMemo(() => lastNote(sessions, exerciseId), [sessions, exerciseId]);
 
   if (!editing && !saved) {
     return (

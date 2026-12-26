@@ -1,5 +1,5 @@
 /** Pages of the active workout: one exercise, or a superset of several on one card. */
-import { Fragment, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { FillButton, IconButton, TextButton } from '@/components/Buttons';
@@ -51,6 +51,7 @@ import { SetHeader, SetRow } from './SetRow';
 
 interface PageProps {
   session: Session;
+  /** Finished workouts, newest first. */
   sessions: Session[];
   exercises: Record<string, Exercise>;
   bests: Record<string, Best>;
@@ -169,7 +170,7 @@ export function ExercisePage({
   const mains = sets.filter((s) => isMain(s) && isWork(s));
   // "Last time" lines up with the working sets; warm-ups say what they are.
   const workIndex = new Map(mains.map((s, i) => [s.id, i]));
-  const last = lastTimeSets(sessions, p.exercise_id, session.id);
+  const last = useMemo(() => lastTimeSets(sessions, p.exercise_id), [sessions, p.exercise_id]);
   return (
     <>
       <GlassCard radius={26} style={styles.exCard}>
@@ -271,8 +272,9 @@ export function SupersetPage({
   const sets = interleave(all.filter(isMain), positions);
   const labelOf = (s: SetEntry) =>
     `${letterOf.get(s.exercise_position) ?? ''}${s.warmup ? 'W' : s.set_number}`;
-  const lastBy = new Map(
-    group.map((p) => [p.position, lastTimeSets(sessions, p.exercise_id, session.id)]),
+  const lastBy = useMemo(
+    () => new Map(group.map((p) => [p.position, lastTimeSets(sessions, p.exercise_id)])),
+    [group, sessions],
   );
   const rounds = Math.max(
     0,

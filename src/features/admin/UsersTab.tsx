@@ -15,6 +15,7 @@ import { EmptyState, SectionHeader } from '@/components/List';
 import { SearchField } from '@/components/SearchField';
 import { Sheet } from '@/components/Sheet';
 import { timeAgo } from '@/lib/dates';
+import { errorText } from '@/lib/errors';
 import { confirm, toast } from '@/stores/ui';
 import { colors, type } from '@/theme/tokens';
 import { sendAnnouncement } from '@/features/push/push';
@@ -45,7 +46,7 @@ export function UsersTab() {
     if (!ok) return;
     reset.mutate(userId, {
       onSuccess: (password) => setResult({ username, password }),
-      onError: (e) => toast(e.message),
+      onError: (e) => toast(errorText(e)),
     });
   };
 
@@ -91,7 +92,7 @@ export function UsersTab() {
                   icon={Check}
                   size="sm"
                   disabled={done.isPending}
-                  onPress={() => done.mutate(h.id, { onError: (e) => toast(e.message) })}
+                  onPress={() => done.mutate(h.id, { onError: (e) => toast(errorText(e)) })}
                 />
               </View>
             </Glass>
@@ -164,7 +165,7 @@ function Announcement() {
       setTitle('');
       setBody('');
     } catch (e) {
-      toast(e instanceof Error ? e.message : 'Could not send');
+      toast(errorText(e));
     } finally {
       setBusy(false);
     }

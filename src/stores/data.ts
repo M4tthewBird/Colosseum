@@ -3,11 +3,11 @@
  * works offline. Every write also goes to the sync queue.
  */
 import { create } from 'zustand';
-import { createJSONStorage, persist } from 'zustand/middleware';
+import { persist } from 'zustand/middleware';
 
 import { toLocalDate } from '@/lib/dates';
-import { scheduleFlush, setSessionLookup } from '@/lib/sync';
-import { safeStorage } from '@/lib/storage';
+import { scheduleFlush, setParentLookup } from '@/lib/sync';
+import { lazyStorage } from '@/lib/storage';
 import type {
   BodyMeasurement,
   BodyweightLog,
@@ -17,10 +17,11 @@ import type {
   Profile,
   ProfilePrivate,
   Program,
+  ProgramDay,
   Session,
   SetEntry,
 } from '@/lib/types';
-import { nowIso, stableUuid, uuid } from '@/lib/uuid';
+import { nowIso, stableUuid } from '@/lib/uuid';
 import { useQueue, type QueueItem } from './queue';
 
 type Enq = Omit<QueueItem, 'key'>;
@@ -80,13 +81,21 @@ function enqueue(items: Enq[]) {
   scheduleFlush();
 }
 
+function programRow(p: Program): Record<string, unknown> {
+  const { days: _days, ...row } = p;
+  return row;
+}
+
+function dayRow(d: ProgramDay, programId: string): Record<string, unknown> {
+  const { exercises: _exercises, ...row } = d;
+  return { ...row, program_id: programId };
+}
+
 export function programRows(p: Program): Enq[] {
-  const { days, ...program } = p;
-  const out: Enq[] = [{ table: 'programs', op: 'upsert', id: p.id, row: program }];
-  for (const d of days) {
-    const { exercises, ...day } = d;
-    out.push({ table: 'program_days', op: 'upsert', id: d.id, row: { ...day, program_id: p.id } });
-    for (const e of exercises) {
+  const out: Enq[] = [{ table: 'programs', op: 'upsert', id: p.id, row: programRow(p) }];
+  for (const d of p.days) {
+    out.push({ table: 'program_days', op: 'upsert', id: d.id, row: dayRow(d, p.id) });
+    for (const e of d.exercises) {
       out.push({
         table: 'program_exercises',
         op: 'upsert',
@@ -97,6 +106,9 @@ export function programRows(p: Program): Enq[] {
   }
   return out;
 }
+
+/** Queue keys of the exercises of a day that goes: the server drops them with the day. */
+const exerciseKeys = (d: ProgramDay) => d.exercises.map((e) => `program_exercises:${e.id}`);
 
 /**
  * The shared session row. How it felt and a run's heart rate go to the private session_ratings
@@ -158,8 +170,11 @@ export const useData = create<DataState>()(
           const keepDays = new Set(next.days.map((d) => d.id));
           const keepEx = new Set(next.days.flatMap((d) => d.exercises.map((e) => e.id)));
           for (const d of prev.days) {
-            if (!keepDays.has(d.id)) ops.push({ table: 'program_days', op: 'delete', id: d.id });
-            else
+            if (!keepDays.has(d.id)) {
+              // Its exercises may still be waiting behind it; without the day they would be refused.
+              useQueue.getState().drop(exerciseKeys(d));
+              ops.push({ table: 'program_days', op: 'delete', id: d.id });
+            } else
               for (const e of d.exercises)
                 if (!keepEx.has(e.id))
                   ops.push({ table: 'program_exercises', op: 'delete', id: e.id });
@@ -170,11 +185,14 @@ export const useData = create<DataState>()(
       },
 
       deleteProgram: (id) => {
+        const days = get().programs[id]?.days ?? [];
         set((s) => {
           const programs = { ...s.programs };
           delete programs[id];
           return { programs };
         });
+        // Made offline and deleted offline: its days and exercises must not go up after it.
+        useQueue.getState().drop(days.flatMap((d) => [`program_days:${d.id}`, ...exerciseKeys(d)]));
         enqueue([{ table: 'programs', op: 'delete', id }]);
       },
 
@@ -186,8 +204,12 @@ export const useData = create<DataState>()(
         for (const p of Object.values(programs)) {
           if (p.is_active && p.id !== id) {
             programs[p.id] = { ...p, is_active: false, updated_at: now };
-            const { days: _d, ...row } = programs[p.id];
-            ops.push({ table: 'programs', op: 'upsert', id: p.id, row });
+            ops.push({
+              table: 'programs',
+              op: 'upsert',
+              id: p.id,
+              row: programRow(programs[p.id]),
+            });
           }
         }
         const target = programs[id];
@@ -198,8 +220,7 @@ export const useData = create<DataState>()(
             started_on: toLocalDate(new Date()),
             updated_at: now,
           };
-          const { days: _d, ...row } = programs[id];
-          ops.push({ table: 'programs', op: 'upsert', id, row });
+          ops.push({ table: 'programs', op: 'upsert', id, row: programRow(programs[id]) });
         }
         set({ programs });
         enqueue(ops);
@@ -262,7 +283,9 @@ export const useData = create<DataState>()(
         const day = toLocalDate(date);
         const existing = Object.values(bodyweights).find((b) => b.logged_on === day);
         const row: BodyweightLog = {
-          id: existing?.id ?? uuid(),
+          // One row per day: two devices logging the same day offline make the same id, so the
+          // second one updates the first instead of being refused.
+          id: existing?.id ?? stableUuid(`bodyweight:${userId}:${day}`),
           user_id: userId,
           logged_on: day,
           weight_kg: kg,
@@ -276,7 +299,7 @@ export const useData = create<DataState>()(
         const day = toLocalDate(date);
         const existing = Object.values(measurements).find((m) => m.logged_on === day);
         const row: BodyMeasurement = {
-          id: existing?.id ?? uuid(),
+          id: existing?.id ?? stableUuid(`measurement:${userId}:${day}`),
           user_id: userId,
           logged_on: day,
           chest_cm: null,
@@ -322,7 +345,7 @@ export const useData = create<DataState>()(
     }),
     {
       name: 'colosseum-data',
-      storage: createJSONStorage(() => safeStorage),
+      storage: lazyStorage(),
       partialize: (s): Snapshot => ({
         userId: s.userId,
         profile: s.profile,
@@ -341,10 +364,35 @@ export const useData = create<DataState>()(
   ),
 );
 
-// A refused set or rating asks whether its workout is still here (see lib/sync settleOrphan).
-setSessionLookup((id) => {
+// A refused row asks whether what it belongs to is still here (see lib/sync settleOrphan).
+setParentLookup((item) => {
   const st = useData.getState();
   if (!st.hydrated) return undefined;
-  const s = st.sessions[id];
-  return s ? sessionRow(s) : null;
+  const row = item.row ?? {};
+  switch (item.table) {
+    case 'set_entries':
+    case 'session_ratings': {
+      const s = st.sessions[String(row.session_id)];
+      return s ? [{ table: 'workout_sessions', row: sessionRow(s) }] : null;
+    }
+    case 'program_days': {
+      const p = st.programs[String(row.program_id)];
+      return p?.days.some((d) => d.id === item.id)
+        ? [{ table: 'programs', row: programRow(p) }]
+        : null;
+    }
+    case 'program_exercises': {
+      for (const p of Object.values(st.programs)) {
+        const d = p.days.find((x) => x.exercises.some((e) => e.id === item.id));
+        if (d)
+          return [
+            { table: 'programs', row: programRow(p) },
+            { table: 'program_days', row: dayRow(d, p.id) },
+          ];
+      }
+      return null;
+    }
+    default:
+      return undefined;
+  }
 });

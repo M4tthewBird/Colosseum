@@ -11,7 +11,7 @@ import { useActiveProgram, useFinishedSessions } from '@/features/training/hooks
 import { MonthCalendar } from '@/features/training/MonthCalendar';
 import { SessionRow } from '@/features/training/SessionRow';
 import { WorkoutCards } from '@/features/training/WorkoutCards';
-import { programWeek } from '@/lib/programs';
+import { programLine } from '@/lib/programs';
 import { useData } from '@/stores/data';
 import { usePendingIds, useQueue } from '@/stores/queue';
 import { type } from '@/theme/tokens';
@@ -26,9 +26,7 @@ export default function Workouts() {
   const syncError = useQueue((s) => s.lastError);
   const [shown, setShown] = useState(PAGE);
 
-  const above = program
-    ? `${program.name} · week ${programWeek(program)} of ${program.weeks}`
-    : 'No active program';
+  const above = program ? programLine(program) : 'No active program';
 
   return (
     <Screen glow="left" glowTop={-120}>

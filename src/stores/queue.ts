@@ -5,10 +5,10 @@
  * server refused is kept but set aside (`failed`), so it cannot hold up the rest.
  */
 import { create } from 'zustand';
-import { createJSONStorage, persist } from 'zustand/middleware';
+import { persist } from 'zustand/middleware';
 
 import { isDemo } from '@/lib/supabase';
-import { safeStorage } from '@/lib/storage';
+import { lazyStorage } from '@/lib/storage';
 
 export type SyncTable =
   | 'profiles'
@@ -62,10 +62,17 @@ interface QueueState {
   items: QueueItem[];
   lastError: string | null;
   enqueue: (items: Omit<QueueItem, 'key'>[]) => void;
-  remove: (keys: string[]) => void;
+  /**
+   * Takes out items that reached the server. It goes by the item itself, not by its key: a row
+   * written again while the old version was on its way is a new item, and it stays to be sent.
+   */
+  remove: (sent: QueueItem[]) => void;
+  /** Drops waiting writes by key, whatever they hold (their parent row is being deleted). */
+  drop: (keys: string[]) => void;
   /** Drops the waiting writes of a workout's sets and rating (the workout is being deleted). */
   dropForSession: (sessionId: string) => void;
-  markFailed: (keys: string[], reason: string) => void;
+  /** Sets refused items aside. One written again meanwhile gets its own chance (see remove). */
+  markFailed: (refused: QueueItem[], reason: string) => void;
   retryFailed: () => void;
   discardFailed: () => void;
   setError: (e: string | null) => void;
@@ -91,17 +98,29 @@ export const useQueue = create<QueueState>()(
           return { items };
         });
       },
-      remove: (keys) => set((s) => ({ items: s.items.filter((x) => !keys.includes(x.key)) })),
+      remove: (sent) => set((s) => ({ items: s.items.filter((x) => !sent.includes(x)) })),
+      drop: (keys) =>
+        set((s) => {
+          const gone = new Set(keys);
+          return { items: s.items.filter((x) => !gone.has(x.key)) };
+        }),
       dropForSession: (sessionId) =>
         set((s) => ({ items: s.items.filter((x) => x.row?.session_id !== sessionId) })),
-      markFailed: (keys, failed) =>
+      markFailed: (refused, failed) =>
         set((s) => ({
-          items: s.items.map((x) => (keys.includes(x.key) ? { ...x, failed } : x)),
+          items: s.items.map((x) => (refused.includes(x) ? { ...x, failed } : x)),
         })),
       retryFailed: () =>
         set((s) =>
           s.items.some((x) => x.failed)
-            ? { items: s.items.map(({ failed: _failed, ...x }) => x) }
+            ? {
+                items: s.items.map((x) => {
+                  // The others stay the same objects: one of them may be on its way right now.
+                  if (!x.failed) return x;
+                  const { failed: _failed, ...again } = x;
+                  return again;
+                }),
+              }
             : s,
         ),
       discardFailed: () =>
@@ -109,7 +128,7 @@ export const useQueue = create<QueueState>()(
       setError: (lastError) => set({ lastError }),
       clear: () => set({ items: [], lastError: null }),
     }),
-    { name: 'colosseum-queue', storage: createJSONStorage(() => safeStorage) },
+    { name: 'colosseum-queue', storage: lazyStorage() },
   ),
 );
 

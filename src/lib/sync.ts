@@ -21,15 +21,21 @@ function withoutMissing(table: string, row: Record<string, unknown>): Record<str
     Object.entries(row).filter(([k]) => !missingColumns.has(`${table}.${k}`)),
   );
 }
+
+export interface ParentRow {
+  table: SyncTable;
+  row: Record<string, unknown>;
+}
 /**
- * The local workout a set or rating belongs to, as a row to send: null when it is gone (deleted
- * on this device), undefined when that is not known yet. Registered by the data store, which
- * imports this file.
+ * The rows that must be on the server before this one, outermost first (row-level security checks
+ * them): a set's workout, a program day's program, a program exercise's program and day. Null when
+ * the row itself or one of them is gone (deleted on this device), undefined when that is not known.
+ * Registered by the data store, which imports this file.
  */
-type SessionLookup = (sessionId: string) => Record<string, unknown> | null | undefined;
-let sessionRowFor: SessionLookup = () => undefined;
-export function setSessionLookup(fn: SessionLookup): void {
-  sessionRowFor = fn;
+type ParentLookup = (item: QueueItem) => ParentRow[] | null | undefined;
+let parentsOf: ParentLookup = () => undefined;
+export function setParentLookup(fn: ParentLookup): void {
+  parentsOf = fn;
 }
 
 /** Told about every write the server refuses and that is set aside (error reports). */
@@ -40,37 +46,34 @@ export function setRefusedListener(fn: RefusedListener): void {
 }
 
 function setAside(item: QueueItem, message: string) {
-  useQueue.getState().markFailed([item.key], message);
+  useQueue.getState().markFailed([item], message);
   onRefused(item, message);
 }
 
-/** Rows that need their workout to be on the server first (RLS checks its owner). */
-const CHILD_OF_SESSION: SyncTable[] = ['set_entries', 'session_ratings'];
-
 /**
- * A set or rating the server refused because it cannot see its workout. Deleted here: the write
- * is dropped, the workout took its sets with it. Still here: the workout goes up again, then the
- * row. True when the item is settled (gone from the queue).
+ * A row the server refused because it cannot see what it belongs to (a set without its workout, a
+ * day without its program). Deleted here: the write is dropped, the parent took its rows with it.
+ * Still here: the parent goes up again, then the row. True when the item is settled (gone from the
+ * queue).
  */
 async function settleOrphan(item: QueueItem, message: string): Promise<boolean> {
-  if (item.op !== 'upsert' || !CHILD_OF_SESSION.includes(item.table)) return false;
-  if (!/row-level security/i.test(message)) return false;
-  const sessionId = item.row?.session_id;
-  if (typeof sessionId !== 'string') return false;
-  const session = sessionRowFor(sessionId);
-  if (session === undefined) return false;
-  if (session === null) {
-    console.warn('[sync] dropped a write for a deleted workout', item.key);
-    useQueue.getState().remove([item.key]);
+  if (item.op !== 'upsert' || !/row-level security/i.test(message)) return false;
+  const parents = parentsOf(item);
+  if (parents === null) {
+    console.warn('[sync] dropped a write for something deleted', item.key);
+    useQueue.getState().remove([item]);
     return true;
   }
-  const up = await supabase
-    .from('workout_sessions')
-    .upsert([withoutMissing('workout_sessions', session)], { onConflict: PK.workout_sessions });
-  if (up.error) return false;
+  if (!parents?.length) return false;
+  for (const p of parents) {
+    const up = await supabase
+      .from(p.table)
+      .upsert([withoutMissing(p.table, p.row)], { onConflict: PK[p.table] });
+    if (up.error) return false;
+  }
   const again = await send(item.table, item.op, [item]);
   if (again.error) return false;
-  useQueue.getState().remove([item.key]);
+  useQueue.getState().remove([item]);
   return true;
 }
 
@@ -124,10 +127,11 @@ async function send(table: SyncTable, op: QueueItem['op'], batch: QueueItem[]) {
 
 export async function flush(): Promise<void> {
   if (isDemo || isServer || flushing || !online) return;
-  const { data } = await supabase.auth.getSession();
-  if (!data.session) return;
+  // Taken before the first wait, or two flushes started together would both send everything.
   flushing = true;
   try {
+    const { data } = await supabase.auth.getSession();
+    if (!data.session) return;
     // Items can be added while we flush; loop until the queue is empty.
     for (;;) {
       const items = useQueue.getState().items.filter((i) => !i.failed);
@@ -167,11 +171,11 @@ export async function flush(): Promise<void> {
             throw new Error(`${table} ${op}: ${one.error.message}`);
           if (one.error) {
             if (!(await settleOrphan(item, one.error.message))) setAside(item, one.error.message);
-          } else useQueue.getState().remove([item.key]);
+          } else useQueue.getState().remove([item]);
         }
         continue;
       }
-      useQueue.getState().remove(batch.map((b) => b.key));
+      useQueue.getState().remove(batch);
     }
     const refused = useQueue.getState().items.find((i) => i.failed);
     useQueue.getState().setError(refused?.failed ?? null);
@@ -181,11 +185,10 @@ export async function flush(): Promise<void> {
     console.warn('[sync] flush failed, will retry', msg);
     useQueue.getState().setError(msg);
     backoffMs = Math.min(backoffMs * 2, 5 * 60 * 1000);
-    flushing = false;
     scheduleFlush(backoffMs);
-    return;
+  } finally {
+    flushing = false;
   }
-  flushing = false;
 }
 
 /**
@@ -205,6 +208,24 @@ export async function syncRow(table: string, id: string, timeoutMs = 6000): Prom
     if (inLine()) await new Promise((r) => setTimeout(r, 300));
   }
   return !waiting();
+}
+
+/**
+ * Sends everything that is waiting, also what was refused before, and says how much could not go.
+ * For moments when what is left would be lost (signing out). Gives up after `timeoutMs`.
+ */
+export async function syncAll(timeoutMs = 6000): Promise<number> {
+  const queue = useQueue.getState;
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  const end = Date.now() + timeoutMs;
+  queue().retryFailed();
+  while (online && queue().items.some((i) => !i.failed) && Date.now() < end) {
+    // Returns at once while another flush runs; then just wait for that one.
+    await Promise.race([flush(), sleep(end - Date.now())]);
+    if (queue().lastError) break;
+    if (queue().items.some((i) => !i.failed)) await sleep(200);
+  }
+  return queue().items.length;
 }
 
 /** Sends everything again, also what the server refused before. */

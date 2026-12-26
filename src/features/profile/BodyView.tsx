@@ -64,7 +64,12 @@ export function BodyView() {
                 <Text style={type.small}>
                   {change == null
                     ? `Logged ${shortDate(fromLocalDate(latest.logged_on))}`
-                    : `${signed(change)} kg in 30 days`}
+                    : // The first log can be younger than 30 days.
+                      `${Math.abs(change) < 0.05 ? 'No change' : `${signed(change)} kg`} ${
+                        base.logged_on <= monthAgo
+                          ? 'in 30 days'
+                          : `since ${shortDate(fromLocalDate(base.logged_on))}`
+                      }`}
                 </Text>
               </>
             ) : (

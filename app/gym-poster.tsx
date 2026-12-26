@@ -58,6 +58,8 @@ export default function GymPoster() {
       <Header title="QR poster" above={gym?.name} />
       {manager.isLoading ? (
         <Text style={type.caption}>Loading…</Text>
+      ) : manager.data === undefined ? (
+        <Text style={type.caption}>Could not load. Are you online?</Text>
       ) : !manager.data ? (
         <Text style={type.caption}>
           Only the gym’s manager (whoever added it to Colosseum) can make its poster.

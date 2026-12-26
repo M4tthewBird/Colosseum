@@ -99,7 +99,13 @@ export function readCode(text: string): ScannedCode | null {
   const ludus = /\/ludus\/([A-Za-z0-9]{6})(?:[/?#]|$)/.exec(text);
   if (ludus) return { kind: 'ludus', code: ludus[1].toUpperCase() };
   const friend = /\/add\/([^/?#]+)/.exec(text);
-  if (friend) return { kind: 'friend', username: decodeURIComponent(friend[1]) };
+  if (friend) {
+    try {
+      return { kind: 'friend', username: decodeURIComponent(friend[1]) };
+    } catch {
+      return null; // "%" without its digits: not one of our links
+    }
+  }
   return null;
 }
 

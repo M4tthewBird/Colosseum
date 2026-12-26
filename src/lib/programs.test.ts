@@ -2,6 +2,8 @@ import {
   completedWorkouts,
   dayAbbrev,
   dayAbbrevs,
+  programLine,
+  programOver,
   programWeek,
   upNextDay,
   weekStrip,
@@ -63,6 +65,20 @@ describe('program progress', () => {
 
   it('computes the program week', () => {
     expect(programWeek(program(true), tue)).toBe(3);
+  });
+
+  it('is over after the Sunday of its last week, not before', () => {
+    // Started Monday 15 Sep 2025, 8 weeks: the last Sunday is 9 Nov.
+    const p = program(true);
+    expect(programOver(p, new Date(2025, 10, 9, 23, 59))).toBe(false);
+    expect(programWeek(p, new Date(2025, 10, 9, 23, 59))).toBe(8);
+    expect(programOver(p, new Date(2025, 10, 10, 0, 1))).toBe(true);
+    expect(programLine(p, new Date(2025, 10, 9))).toBe('PPL · week 8 of 8');
+    expect(programLine(p, new Date(2025, 11, 23))).toBe('PPL · 8 weeks done');
+  });
+
+  it('a program not started yet is not over', () => {
+    expect(programOver({ ...program(true), started_on: null }, tue)).toBe(false);
   });
 
   it('counts completed workouts since the start', () => {

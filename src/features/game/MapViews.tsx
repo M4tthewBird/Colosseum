@@ -5,7 +5,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 import Svg, { Circle, Ellipse, G, Line, Path, Rect, Text as SvgText } from 'react-native-svg';
 
@@ -13,6 +13,7 @@ import { ArtStage, FortressArt, GladiatorArt, StyleArt } from '@/components/art/
 import { PAINTED_MAPS } from '@/components/art/painted';
 import { normalizeCity } from '@/lib/cities';
 import { DEMO_CITY } from '@/dev/seed';
+import { errorText } from '@/lib/errors';
 import { isDemo, supabase } from '@/lib/supabase';
 import { FillButton, Tap } from '@/components/Buttons';
 import { GlassCard } from '@/components/Glass';
@@ -73,10 +74,41 @@ const ordinal = (n: number) =>
 /** My home gym, its city and the city's tribes. */
 function useMyCity() {
   const gymId = useData((s) => s.profile?.home_gym_id ?? null);
-  const gym = useGym(gymId).data?.gym ?? null;
+  const gymQuery = useGym(gymId);
+  const gym = gymQuery.data?.gym ?? null;
   const map = useCityMap(gym?.city);
   const wars = useTribeWars(gymId);
-  return { gymId, gym, tribes: map.data, loading: map.isLoading, wars: wars.data ?? [] };
+  return {
+    gymId,
+    gym,
+    gymQuery,
+    /** No home gym, or a gym without a city: there is no map to wait for. */
+    nowhere: !gymId || (!!gymQuery.data && !gym?.city),
+    map,
+    tribes: map.data,
+    warsQuery: wars,
+    wars: wars.data ?? [],
+  };
+}
+
+/** In place of what the server has not sent: it is loading, or it failed and can be tried again. */
+function Waiting({
+  queries,
+}: {
+  queries: { data: unknown; isError: boolean; refetch: () => unknown }[];
+}) {
+  const failed = queries.filter((q) => q.data === undefined && q.isError);
+  return failed.length ? (
+    <EmptyState
+      title="Could not load"
+      text="Are you online?"
+      action={
+        <FillButton label="Try again" onPress={() => failed.forEach((q) => void q.refetch())} />
+      }
+    />
+  ) : (
+    <EmptyState title="Loading…" />
+  );
 }
 
 type Filter = 'all' | 'war' | 'weaker' | 'stronger';
@@ -84,7 +116,7 @@ type Filter = 'all' | 'war' | 'weaker' | 'stronger';
 // ───────────── The map ─────────────
 
 export function MapScreen() {
-  const { gymId, gym, tribes, wars } = useMyCity();
+  const { gymId, gym, gymQuery, nowhere, map, tribes, wars } = useMyCity();
   const [scope, setScope] = useState<'city' | 'country'>('city');
   const [filter, setFilter] = useState<Filter>('all');
   const [picked, setPicked] = useState<string | null>(null);
@@ -97,10 +129,14 @@ export function MapScreen() {
     return (
       <Screen glow="center" gap={16}>
         <CityTopBar title="Map" fallback="/arena" />
-        <EmptyState
-          title="No home gym in a city"
-          text="The map shows the tribes of your city. Pick your home gym (with its city) in Settings."
-        />
+        {nowhere ? (
+          <EmptyState
+            title="No home gym in a city"
+            text="The map shows the tribes of your city. Pick your home gym (with its city) in Settings."
+          />
+        ) : (
+          <Waiting queries={[gymQuery]} />
+        )}
       </Screen>
     );
 
@@ -165,6 +201,7 @@ export function MapScreen() {
             onChange={setFilter}
             accessibilityLabel="Show tribes"
           />
+          {tribes ? null : <Waiting queries={[map]} />}
           <View
             style={styles.map}
             onLayout={(e: LayoutChangeEvent) => setWidth(Math.round(e.nativeEvent.layout.width))}
@@ -329,7 +366,7 @@ function CountryMap({ width, mine }: { width: number; mine: string }) {
       </View>
       {gyms.isLoading ? (
         <Text style={[type.small, { textAlign: 'center' }]}>Loading the gyms…</Text>
-      ) : gyms.isError ? (
+      ) : gyms.isError && !gyms.data ? (
         <View style={{ alignItems: 'center', gap: 8 }}>
           <Text style={type.small}>Could not load the gyms. Are you online?</Text>
           <FillButton label="Try again" size="sm" onPress={() => void gyms.refetch()} />
@@ -751,7 +788,7 @@ function AttackButton({
       { target: tribe, level: game.level },
       {
         onSuccess: () => toast(`Attack on ${tribe.name} declared. The battle starts in 24 h.`),
-        onError: (e) => toast(e.message),
+        onError: (e) => toast(errorText(e)),
       },
     );
   };
@@ -770,7 +807,7 @@ function AttackButton({
 // ───────────── An enemy tribe ─────────────
 
 export function EnemyScreen({ id }: { id: string }) {
-  const { gymId, tribes } = useMyCity();
+  const { gymId, gymQuery, nowhere, map, tribes } = useMyCity();
   const tribe = tribes?.find((t) => t.id === id);
   const me = tribes?.find((t) => t.id === gymId);
   const info = useTribeInfo(id).data;
@@ -778,9 +815,11 @@ export function EnemyScreen({ id }: { id: string }) {
     return (
       <Screen glow="center" tabs={false} gap={16}>
         <CityTopBar title="Tribe" fallback="/city/map" pill={false} />
-        {tribes ? (
+        {tribes || nowhere ? (
           <EmptyState title="Not in your city" text="This tribe is not on your map." />
-        ) : null}
+        ) : (
+          <Waiting queries={[gymQuery, map]} />
+        )}
       </Screen>
     );
   const chance = compareStrength(tribe.strength, me?.strength ?? 0);
@@ -1001,18 +1040,33 @@ function Side({
 // ───────────── A tribe attack ─────────────
 
 export function TribeWarScreen({ id }: { id: string }) {
-  const { gymId, tribes, wars } = useMyCity();
+  const { gymId, tribes, wars, warsQuery } = useMyCity();
   const war = wars.find((w) => w.id === id);
   const now = new Date(useNow(true, 30000));
-  if (!war || !gymId)
+  const over = !!war && tribeWarPhase(war, now) === 'over';
+  // the battle has ended and the server has not said who won: ask it now
+  const counting = over && !war.settled_at;
+  const { refetch } = warsQuery;
+  useEffect(() => {
+    if (counting) void refetch();
+  }, [counting, refetch]);
+  if (!war || !gymId || counting)
     return (
       <Screen glow="center" tabs={false} gap={16}>
         <CityTopBar title="War" fallback="/city/map" pill={false} />
-        <EmptyState title="No such war" text="It is not a war of your tribe." />
+        {counting ? (
+          <EmptyState
+            title="The battle is over"
+            text="The points are being counted. The result comes in a moment."
+          />
+        ) : gymId && !warsQuery.data ? (
+          <Waiting queries={[warsQuery]} />
+        ) : (
+          <EmptyState title="No such war" text="It is not a war of your tribe." />
+        )}
       </Screen>
     );
-  const phase = tribeWarPhase(war, now);
-  return phase === 'over' ? (
+  return over ? (
     <WarResult war={war} gymId={gymId} tribes={tribes ?? []} now={now} />
   ) : (
     <WarRunning war={war} gymId={gymId} tribes={tribes ?? []} now={now} />
@@ -1113,7 +1167,11 @@ function WarRunning({
         {placeAfter && defending ? (
           <StakeRow
             label="Place in the city"
-            value={`${placeAfter.before}. → ${placeAfter.after}.`}
+            value={
+              placeAfter.before === placeAfter.after
+                ? `still ${ordinal(placeAfter.after)}`
+                : `${ordinal(placeAfter.before)} → ${ordinal(placeAfter.after)}`
+            }
             last
           />
         ) : null}
@@ -1170,7 +1228,7 @@ function WarRunning({
         onPress={() =>
           pledge.mutate(war, {
             onSuccess: () => toast('Pledged. Check in at the gym and train.'),
-            onError: (e) => toast(e.message),
+            onError: (e) => toast(errorText(e)),
           })
         }
       />
@@ -1285,7 +1343,7 @@ function WarResult({
           label="Your part"
           value={
             me
-              ? `${fmt(me.points)} points${me.place ? ` · ${me.place}. of ${me.members}` : ''}`
+              ? `${fmt(me.points)} points${me.place ? ` · ${ordinal(me.place)} of ${me.members}` : ''}`
               : '—'
           }
           neutral
@@ -1373,31 +1431,58 @@ function SplitBar({ a, b, dark }: { a: number; b: number; dark?: boolean }) {
 
 // ───────────── On Today ─────────────
 
-/** A running war of my tribe: a red card on Today that opens it. */
+/** The title and the line under it, for a war as it stands now. */
+function alertText(war: TribeWar, gymId: string, now: Date): [string, string] {
+  const defending = war.defender.id === gymId;
+  const enemy = defending ? war.attacker.name : war.defender.name;
+  if (war.settled_at) {
+    if (war.winner_gym === gymId)
+      return [defending ? `You held off ${enemy}` : `You took ${enemy}`, 'See what you won'];
+    return defending
+      ? [
+          `${enemy} beat you`,
+          `Revenge is free for ${countdownText(revengeUntil(war.ends_at), now)}`,
+        ]
+      : [`${enemy} held you off`, 'See how it went'];
+  }
+  const [mine, theirs] = defending
+    ? [war.defender_score, war.attacker_score]
+    : [war.attacker_score, war.defender_score];
+  return [
+    defending ? `${enemy} attacks you` : `Your attack on ${enemy}`,
+    tribeWarPhase(war, now) === 'warning'
+      ? `The battle starts in ${countdownText(war.starts_at, now)}`
+      : `${countdownText(war.ends_at, now)} left · you ${mine} · them ${theirs}`,
+  ];
+}
+
+/**
+ * A running war of my tribe: a red card on Today that opens it. When it ends, the card leads to the
+ * result for a day, as long as a lost defence can be answered for free.
+ */
 export function TribeWarAlert() {
   const gymId = useData((s) => s.profile?.home_gym_id ?? null);
   const wars = useTribeWars(gymId).data;
   const now = new Date(useNow(true, 60000));
-  const war = wars?.find((w) => !w.settled_at && tribeWarPhase(w, now) !== 'over');
+  const war =
+    wars?.find((w) => !w.settled_at && tribeWarPhase(w, now) !== 'over') ??
+    wars?.find((w) => w.settled_at && revengeUntil(w.ends_at) > now);
   if (!war || !gymId) return null;
-  const defending = war.defender.id === gymId;
-  const warning = tribeWarPhase(war, now) === 'warning';
+  const [title, sub] = alertText(war, gymId, now);
   return (
     <Tap
       accessibilityRole="button"
-      accessibilityLabel="Open the war"
+      accessibilityLabel={`${title}. ${sub}`}
       onPress={() => router.push({ pathname: '/tribe/war/[id]', params: { id: war.id } })}
     >
       <View style={styles.alert}>
         <Swords size={20} color={colors.white} strokeWidth={2.4} />
         <View style={{ flex: 1 }}>
           <Text style={styles.alertTitle} numberOfLines={1}>
-            {defending ? `${war.attacker.name} attacks you` : `Your attack on ${war.defender.name}`}
+            {title}
           </Text>
           <Text style={styles.alertSub} numberOfLines={1}>
-            {warning
-              ? `The battle starts in ${countdownText(war.starts_at, now)}`
-              : `${countdownText(war.ends_at, now)} left · you ${defending ? war.defender_score : war.attacker_score} · them ${defending ? war.attacker_score : war.defender_score}`}
+            {sub}
           </Text>
         </View>
       </View>

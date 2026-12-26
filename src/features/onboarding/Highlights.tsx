@@ -31,6 +31,7 @@ import { Chip } from '@/components/Segmented';
 import { Medallion } from '@/features/badges/Medallion';
 import { GameModeAction } from '@/features/game/GameModeViews';
 import { LeagueEmblem, LevelLine } from '@/features/game/GameViews';
+import { errorText } from '@/lib/errors';
 import { LEAGUES } from '@/lib/game/levels';
 import { ProgressBar } from '@/components/Charts';
 import { NewTag } from '@/features/onboarding/NewTag';
@@ -402,7 +403,7 @@ function NotificationsAction() {
           setState(next);
           if (next === 'on') toast('Notifications on');
         } catch (e) {
-          toast(e instanceof Error ? e.message : 'Could not turn notifications on');
+          toast(errorText(e));
         } finally {
           setBusy(false);
         }

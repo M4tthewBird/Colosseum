@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AppState, Platform } from 'react-native';
+import type { PersistStorage } from 'zustand/middleware';
 
 /** True while the web build is being pre-rendered in Node (no window, no storage). */
 export const isServer = Platform.OS === 'web' && typeof window === 'undefined';
@@ -10,7 +11,10 @@ export const isServer = Platform.OS === 'web' && typeof window === 'undefined';
  * Pending writes are flushed when the app is hidden or closed, so nothing is lost.
  */
 const WRITE_DELAY = 400;
-const pending = new Map<string, string>();
+/** What waits to be written: text, or (lazyStorage) how to make it when the time comes. */
+type Pending = string | (() => string);
+const pending = new Map<string, Pending>();
+const textOf = (p: Pending) => (typeof p === 'string' ? p : p());
 let timer: ReturnType<typeof setTimeout> | null = null;
 
 export function flushStorage(): Promise<void> {
@@ -18,7 +22,14 @@ export function flushStorage(): Promise<void> {
   timer = null;
   const entries = [...pending.entries()];
   pending.clear();
-  return Promise.all(entries.map(([k, v]) => AsyncStorage.setItem(k, v))).then(() => undefined);
+  return Promise.all(entries.map(([k, v]) => AsyncStorage.setItem(k, textOf(v)))).then(
+    () => undefined,
+  );
+}
+
+function queueWrite(key: string, value: Pending): void {
+  pending.set(key, value);
+  if (!timer) timer = setTimeout(() => void flushStorage(), WRITE_DELAY);
 }
 
 if (!isServer) {
@@ -39,12 +50,10 @@ export const safeStorage = {
   getItem: (key: string): Promise<string | null> => {
     if (isServer) return Promise.resolve(null);
     const queued = pending.get(key);
-    return queued !== undefined ? Promise.resolve(queued) : AsyncStorage.getItem(key);
+    return queued !== undefined ? Promise.resolve(textOf(queued)) : AsyncStorage.getItem(key);
   },
   setItem: (key: string, value: string): Promise<void> => {
-    if (isServer) return Promise.resolve();
-    pending.set(key, value);
-    if (!timer) timer = setTimeout(() => void flushStorage(), WRITE_DELAY);
+    if (!isServer) queueWrite(key, value);
     return Promise.resolve();
   },
   removeItem: (key: string): Promise<void> => {
@@ -53,3 +62,21 @@ export const safeStorage = {
     return AsyncStorage.removeItem(key);
   },
 };
+
+/**
+ * The same for the persisted stores, which hand over their whole state on every change. Turning a
+ * year of workouts into text takes longer than a keystroke should, so that waits for the write
+ * too. States are never changed in place, so keeping the object until then is safe.
+ */
+export function lazyStorage<S>(): PersistStorage<S> {
+  return {
+    getItem: async (name) => {
+      const text = await safeStorage.getItem(name);
+      return text === null ? null : (JSON.parse(text) as { state: S; version?: number });
+    },
+    setItem: (name, value) => {
+      if (!isServer) queueWrite(name, () => JSON.stringify(value));
+    },
+    removeItem: (name) => safeStorage.removeItem(name),
+  };
+}

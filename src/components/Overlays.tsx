@@ -8,8 +8,11 @@ import { dur, ease, easeIn, useReducedMotion } from '@/theme/motion';
 import { colors, type } from '@/theme/tokens';
 import { FillButton } from './Buttons';
 import { Glass } from './Glass';
+import { MAX_WIDTH } from './Screen';
 
 const TOAST_MS = 2400;
+/** A longer message stays longer: about 40 ms a letter to read it. */
+const toastMs = (text: string) => Math.max(TOAST_MS, 900 + text.length * 40);
 
 /** Small floating glass capsule at the top ("New PR", errors). Drops in, lifts out. */
 export function ToastHost() {
@@ -23,10 +26,11 @@ export function ToastHost() {
     if (!t) return;
     shown.value = 0;
     shown.value = withTiming(1, { duration: dur.state + 60, easing: ease });
+    const stay = toastMs(t.text);
     const out = setTimeout(() => {
       shown.value = withTiming(0, { duration: dur.tap + 40, easing: easeIn });
-    }, TOAST_MS);
-    const gone = setTimeout(hide, TOAST_MS + dur.tap + 60);
+    }, stay);
+    const gone = setTimeout(hide, stay + dur.tap + 60);
     return () => {
       clearTimeout(out);
       clearTimeout(gone);
@@ -50,7 +54,9 @@ export function ToastHost() {
       <Animated.View style={style}>
         <Glass radius={20} style={styles.toast} accessibilityLiveRegion="polite">
           {t.accent ? <View style={styles.dot} /> : null}
-          <Text style={[type.bodyStrong, t.accent && { color: colors.accent }]}>{t.text}</Text>
+          <Text style={[type.bodyStrong, styles.toastText, t.accent && { color: colors.accent }]}>
+            {t.text}
+          </Text>
         </Glass>
       </Animated.View>
     </View>
@@ -91,8 +97,18 @@ export function ConfirmHost() {
 }
 
 const styles = StyleSheet.create({
-  toastWrap: { position: 'absolute', left: 0, right: 0, alignItems: 'center', zIndex: 100 },
-  toast: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 18, height: 44 },
+  toastWrap: { position: 'absolute', left: 16, right: 16, alignItems: 'center', zIndex: 100 },
+  toast: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 18,
+    paddingVertical: 11,
+    minHeight: 44,
+    maxWidth: MAX_WIDTH - 32,
+  },
+  // Longer messages wrap instead of running off the screen.
+  toastText: { flexShrink: 1, lineHeight: 21 },
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.accent },
   backdrop: {
     flex: 1,

@@ -31,6 +31,7 @@ import {
 import { UsersTab } from '@/features/admin/UsersTab';
 import { biggestDrop, funnelSteps, pct, type AdminStats } from '@/lib/adminStats';
 import { fromLocalDate, shortDate, timeAgo } from '@/lib/dates';
+import { errorText } from '@/lib/errors';
 import { confirm, toast } from '@/stores/ui';
 import { colors, tabular, type } from '@/theme/tokens';
 
@@ -288,7 +289,7 @@ function ReportCard({ r }: { r: AdminReport }) {
                 ? `${who} is blocked`
                 : `${who} is unblocked`,
         ),
-      onError: (e) => toast(e.message),
+      onError: (e) => toast(errorText(e)),
     });
   };
 
@@ -499,7 +500,7 @@ function FeedbackCard({ f }: { f: AdminFeedback }) {
           onPress={() =>
             resolve.mutate(
               { id: f.id, resolved: !f.resolved_at },
-              { onError: (e) => toast(e.message) },
+              { onError: (e) => toast(errorText(e)) },
             )
           }
         />

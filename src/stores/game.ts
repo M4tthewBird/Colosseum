@@ -3,11 +3,11 @@
  * queue) and which game days were sent. Cleared when the signed-in user changes.
  */
 import { create } from 'zustand';
-import { createJSONStorage, persist } from 'zustand/middleware';
+import { persist } from 'zustand/middleware';
 
 import type { GymVisit } from '@/lib/game/visits';
 import { scheduleFlush } from '@/lib/sync';
-import { safeStorage } from '@/lib/storage';
+import { lazyStorage } from '@/lib/storage';
 import { nowIso } from '@/lib/uuid';
 import { useData } from './data';
 import { useQueue } from './queue';
@@ -60,7 +60,7 @@ export const useGame = create<GameStore>()(
       setSynced: (patch) => set((s) => ({ synced: { ...s.synced, ...patch } })),
       reset: (userId = '') => set({ userId, visits: {}, synced: {} }),
     }),
-    { name: 'colosseum-game', storage: createJSONStorage(() => safeStorage) },
+    { name: 'colosseum-game', storage: lazyStorage() },
   ),
 );
 

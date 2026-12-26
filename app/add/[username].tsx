@@ -20,6 +20,8 @@ export default function AddFriendLink() {
   const myName = useData((s) => s.profile?.username);
   const signedIn = authed && !!myName;
   const [missing, setMissing] = useState(false);
+  const [offline, setOffline] = useState(false);
+  const [tries, setTries] = useState(0);
 
   useEffect(() => {
     if (!signedIn) {
@@ -37,11 +39,11 @@ export default function AddFriendLink() {
         if (u) router.replace({ pathname: '/user/[id]', params: { id: u.id } });
         else setMissing(true);
       })
-      .catch(() => live && setMissing(true));
+      .catch(() => live && setOffline(true));
     return () => {
       live = false;
     };
-  }, [signedIn, name, myName]);
+  }, [signedIn, name, myName, tries]);
 
   return (
     <Screen tabs={false} gap={16}>
@@ -55,9 +57,11 @@ export default function AddFriendLink() {
         <Text style={[type.caption, { textAlign: 'center', fontSize: 15 }]}>
           {missing
             ? 'Check the username, or ask them to show their QR code again.'
-            : signedIn
-              ? 'Opening their profile…'
-              : 'Join Colosseum or sign in first. You come back here right after.'}
+            : offline
+              ? 'Could not open their profile. Are you online?'
+              : signedIn
+                ? 'Opening their profile…'
+                : 'Join Colosseum or sign in first. You come back here right after.'}
         </Text>
       </View>
       {!signedIn ? (
@@ -75,6 +79,14 @@ export default function AddFriendLink() {
         </>
       ) : missing ? (
         <FillButton label="Find friends" onPress={() => router.replace('/arena/friends')} />
+      ) : offline ? (
+        <FillButton
+          label="Try again"
+          onPress={() => {
+            setOffline(false);
+            setTries((n) => n + 1);
+          }}
+        />
       ) : null}
     </Screen>
   );

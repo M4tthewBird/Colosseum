@@ -14,6 +14,7 @@ import { searchUsers, useFriendAction, useFriends } from '@/features/social/api'
 import { MyQrSheet } from '@/features/social/FriendLink';
 import { PlansSection } from '@/features/together/PlanViews';
 import { QrCode } from '@/components/icons';
+import { errorText } from '@/lib/errors';
 import type { PublicUser } from '@/lib/types';
 import { useData } from '@/stores/data';
 import { confirm, toast } from '@/stores/ui';
@@ -44,7 +45,7 @@ export default function Friends() {
   const run = (a: 'request' | 'accept' | 'decline' | 'remove', user: PublicUser, done?: string) =>
     action.mutate(
       { action: a, user },
-      { onSuccess: () => done && toast(done), onError: (e) => toast(e.message) },
+      { onSuccess: () => done && toast(done), onError: (e) => toast(errorText(e)) },
     );
 
   return (
@@ -177,7 +178,11 @@ export default function Friends() {
           </ListGroup>
         ) : (
           <Text style={[type.caption, { paddingHorizontal: 4 }]}>
-            {friends.isLoading ? 'Loading…' : 'Search for your training partners by username.'}
+            {friends.isLoading
+              ? 'Loading…'
+              : friends.isError
+                ? 'Could not load your friends. Are you online?'
+                : 'Search for your training partners by username.'}
           </Text>
         )}
       </View>

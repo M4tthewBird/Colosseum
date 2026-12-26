@@ -6,7 +6,7 @@ import { distanceText, paceText, SPORT, sportOf, type Sport } from './cardio';
 import { isMain, withDrops } from './dropsets';
 import { isSideSet, volume } from './formulas';
 import { formatRunTime } from './running';
-import type { ProgramExercise, RunPlace, Session } from './types';
+import { MAX_SETS, type ProgramExercise, type RunPlace, type Session } from './types';
 
 export interface ForumSet {
   kg: number;
@@ -135,7 +135,7 @@ export function copyExercises(
         id: newId(),
         exercise_id: idOf(e),
         position: i,
-        sets: e.sets.length,
+        sets: Math.min(MAX_SETS, e.sets.length),
         reps_min: Math.min(...reps),
         reps_max: Math.max(...reps),
         rest_seconds: restSeconds,

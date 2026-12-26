@@ -45,6 +45,9 @@ export const space = {
   tabBarHeight: 62,
   tabBarSide: 24,
   tabBarBottom: 28,
+  /** The "Resume workout" bar above the tab bar. */
+  resumeBarHeight: 52,
+  resumeBarGap: 10,
 } as const;
 
 export const fonts = {

@@ -13,6 +13,7 @@ import { TourTarget } from '@/features/onboarding/TourTarget';
 import { Ranks, ScopeTabs } from '@/features/arena/Ranks';
 import { useCheckIn, useFriends, useGym, useMyCheckin } from '@/features/social/api';
 import { TogetherFeed } from '@/features/together/TogetherViews';
+import { errorText } from '@/lib/errors';
 import { useData } from '@/stores/data';
 import { usePrefs, type ArenaPeriod } from '@/stores/prefs';
 import { toast } from '@/stores/ui';
@@ -79,7 +80,7 @@ export default function Arena() {
         <MyGym gymId={null} />
       ) : (
         <>
-          <Ranks scope={scope} friendCount={friends.isLoading ? 1 : friendCount} />
+          <Ranks scope={scope} friendCount={friends.data ? friendCount : 1} />
           {scope === 'gym' && gymId ? (
             <View style={{ gap: 10, marginTop: 8 }}>
               <SectionHeader title="In your gym" right={<CheckInButton gymId={gymId} />} />
@@ -165,7 +166,7 @@ function CheckInButton({ gymId }: { gymId: string }) {
           toast('You are checked in for 2 hours');
           return;
         }
-        checkIn.mutate(gymId, { onError: (e) => toast(e.message) });
+        checkIn.mutate(gymId, { onError: (e) => toast(errorText(e)) });
       }}
     />
   );

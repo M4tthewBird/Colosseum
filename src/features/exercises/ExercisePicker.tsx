@@ -84,9 +84,12 @@ export function ExercisePicker({
   // Every time the picker opens it starts fresh: empty search, on "All" when it has suggestions,
   // otherwise on Favorites when there are any.
   const [wasVisible, setWasVisible] = useState(visible);
+  // Sorting the whole catalog waits for the first opening (a workout holds three of these).
+  const [opened, setOpened] = useState(visible);
   if (visible !== wasVisible) {
     setWasVisible(visible);
     if (visible) {
+      setOpened(true);
       setQ('');
       setGroup(!suggested.length && hasFavorites ? FAVORITES : null);
       setCreating(false);
@@ -97,6 +100,7 @@ export function ExercisePicker({
 
   const all = useMemo(() => Object.values(exercises), [exercises]);
   const { picks, list, total } = useMemo(() => {
+    if (!opened) return { picks: [], list: [], total: 0 };
     const isFavorite = (id: string) => !!prefs[id]?.favorite;
     const inGroup =
       group === FAVORITES
@@ -124,7 +128,7 @@ export function ExercisePicker({
       isFavorite(e.id) ? -2 : e.created_by ? -1 : e.tier ? TIER_RANK[e.tier] : 3;
     const sorted = rest.sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
     return { picks, list: sorted.slice(0, BROWSE_LIMIT), total: sorted.length };
-  }, [all, q, group, prefs, suggested, exercises]);
+  }, [opened, all, q, group, prefs, suggested, exercises]);
 
   const pick = (id: string) => {
     onPick(id);

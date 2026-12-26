@@ -14,6 +14,7 @@ import { Segmented } from '@/components/Segmented';
 import { Sheet } from '@/components/Sheet';
 import { ExercisePicker } from '@/features/exercises/ExercisePicker';
 import { useFriends } from '@/features/social/api';
+import { errorText } from '@/lib/errors';
 import { LAURELS } from '@/lib/game/config';
 import type { DuelKind } from '@/lib/game/battles';
 import { timeLeftText } from '@/lib/game/fortress';
@@ -114,7 +115,7 @@ function Invite({ duel }: { duel: Duel }) {
               { id: duel.id, accept: true },
               {
                 onSuccess: () => toast('Duel on! 7 days.', true),
-                onError: (e) => toast(e.message),
+                onError: (e) => toast(errorText(e)),
               },
             )
           }
@@ -126,7 +127,7 @@ function Invite({ duel }: { duel: Duel }) {
           style={{ flex: 1 }}
           disabled={answer.isPending}
           onPress={() =>
-            answer.mutate({ id: duel.id, accept: false }, { onError: (e) => toast(e.message) })
+            answer.mutate({ id: duel.id, accept: false }, { onError: (e) => toast(errorText(e)) })
           }
         />
       </View>
@@ -192,7 +193,7 @@ function Sent({ duel }: { duel: Duel }) {
       right={
         <TextButton
           label="Withdraw"
-          onPress={() => withdraw.mutate(duel.id, { onError: (e) => toast(e.message) })}
+          onPress={() => withdraw.mutate(duel.id, { onError: (e) => toast(errorText(e)) })}
         />
       }
     />
@@ -252,7 +253,7 @@ function ChallengeSheet({ onClose }: { onClose: () => void }) {
           },
           {
             onSuccess: () => (toast(`Challenge sent to ${who.display_name}`, true), onClose()),
-            onError: (e) => toast(e.message),
+            onError: (e) => toast(errorText(e)),
           },
         )
       }

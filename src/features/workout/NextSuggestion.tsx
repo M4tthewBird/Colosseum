@@ -1,9 +1,10 @@
 /** "Next: 82.5 kg × 6" from last time's sets, effort and feel, with Use to fill the sets. */
+import { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Equal, TrendingDown, TrendingUp } from '@/components/icons';
 import { isMain } from '@/lib/dropsets';
-import { formatKg } from '@/lib/formulas';
+import { isBodyweightLift, liftWeight } from '@/lib/bodyweight';
 import { suggestNext } from '@/lib/progression';
 import { lastTimeSets } from '@/lib/stats';
 import type { Session } from '@/lib/types';
@@ -22,7 +23,10 @@ export function NextSuggestion({
   session: Session;
   sessions: Session[];
 }) {
-  const last = lastTimeSets(sessions, plan.exercise_id, session.id);
+  const last = useMemo(
+    () => lastTimeSets(sessions, plan.exercise_id),
+    [sessions, plan.exercise_id],
+  );
   const lastSession = last.length ? sessions.find((s) => s.id === last[0].session_id) : undefined;
   const tip = suggestNext(last, plan, lastSession ?? null, name);
   if (!tip) return null;
@@ -30,16 +34,18 @@ export function NextSuggestion({
     (s) => s.exercise_position === plan.position && isMain(s) && !s.done,
   );
   const canApply = open.some((s) => s.weight_kg !== tip.weight);
+  // For a pull-up or a dip it is the extra weight: "+12.5 kg".
+  const kg = liftWeight(tip.weight, isBodyweightLift(name), true);
   const Icon = tip.kind === 'up' ? TrendingUp : tip.kind === 'down' ? TrendingDown : Equal;
   return (
     <View
       style={styles.row}
-      accessibilityLabel={`Suggestion: ${formatKg(tip.weight)} kg for ${tip.reps} reps. ${tip.reason}`}
+      accessibilityLabel={`Suggestion: ${kg} for ${tip.reps} reps. ${tip.reason}`}
     >
       <Icon size={16} color={tip.kind === 'up' ? colors.accent : colors.text2} strokeWidth={2.4} />
       <View style={{ flex: 1, gap: 1 }}>
         <Text style={[type.bodyStrong, tabular]}>
-          Next: {formatKg(tip.weight)} kg × {tip.reps}
+          Next: {kg} × {tip.reps}
         </Text>
         <Text style={type.small} numberOfLines={2}>
           {tip.reason}
@@ -48,7 +54,7 @@ export function NextSuggestion({
       {canApply ? (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`Use ${formatKg(tip.weight)} kg for the remaining sets`}
+          accessibilityLabel={`Use ${kg} for the remaining sets`}
           onPress={() => applyWeight(plan.position, tip.weight)}
           style={({ pressed }) => [styles.use, { opacity: pressed ? 0.6 : 1 }]}
         >

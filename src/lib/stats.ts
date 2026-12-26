@@ -77,9 +77,11 @@ function bestSetOf(sets: SetEntry[]): BestSet | null {
   for (const s of sets) {
     if (!s.done || s.reps <= 0) continue;
     const est = e1rm(s.weight_kg, s.reps);
-    if (!best || est > best.e1rm || (est === best.e1rm && s.weight_kg > best.weight)) {
-      best = { weight: s.weight_kg, reps: s.reps, e1rm: est };
-    }
+    // Equal 1RM: the heavier set, then the one with more reps (all there is without a weight).
+    const order = best
+      ? est - best.e1rm || s.weight_kg - best.weight || s.reps - best.reps
+      : Infinity;
+    if (order > 0) best = { weight: s.weight_kg, reps: s.reps, e1rm: est };
   }
   return best;
 }
@@ -120,11 +122,20 @@ export function exerciseHistory(
   return out;
 }
 
+/**
+ * An exercise never done with a weight (push-ups): a 1RM says nothing about it, so it goes by reps.
+ */
+export function byReps(history: ExerciseSession[]): boolean {
+  return history.length > 0 && history.every((h) => h.best.weight <= 0);
+}
+
 export interface LiftSummary {
   exerciseId: string;
   best: BestSet;
+  /** No weight in any set: spark and gain are in reps. */
+  reps: boolean;
   spark: number[];
-  /** Gain in estimated 1RM over the last 12 weeks (kg), or null with too little data. */
+  /** Gain in estimated 1RM (kg) or reps over the last 12 weeks, or null with too little data. */
   gain: number | null;
   sessions: number;
   lastDate: string;
@@ -143,16 +154,19 @@ export function liftsSummary(
   for (const id of ids) {
     const hist = exerciseHistory(sessions, id, load);
     if (hist.length === 0) continue;
-    const best = hist.reduce((b, h) => (h.best.e1rm > b.e1rm ? h.best : b), hist[0].best);
+    const reps = byReps(hist);
+    const score = (b: BestSet) => (reps ? b.reps : b.e1rm);
+    const best = hist.reduce((b, h) => (score(h.best) > score(b) ? h.best : b), hist[0].best);
     const recent = hist.filter((h) => h.date >= since);
-    const series = (recent.length >= 2 ? recent : hist.slice(-8)).map((h) => h.best.e1rm);
+    const series = (recent.length >= 2 ? recent : hist.slice(-8)).map((h) => score(h.best));
     const gain =
       recent.length >= 2
-        ? roundHalf(Math.max(...recent.map((h) => h.best.e1rm)) - recent[0].best.e1rm)
+        ? roundHalf(Math.max(...recent.map((h) => score(h.best))) - score(recent[0].best))
         : null;
     out.push({
       exerciseId: id,
       best,
+      reps,
       spark: series,
       gain,
       sessions: hist.length,

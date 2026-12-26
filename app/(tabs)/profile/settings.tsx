@@ -26,7 +26,7 @@ import { FeedbackSheet } from '@/features/feedback/FeedbackSheet';
 import { GameModeSetting } from '@/features/game/GameModeViews';
 import { NotificationSettings } from '@/features/push/NotificationSettings';
 import { isDemo } from '@/lib/supabase';
-import { retrySync, syncRow } from '@/lib/sync';
+import { retrySync, syncAll, syncRow } from '@/lib/sync';
 import type { Profile } from '@/lib/types';
 import { useData } from '@/stores/data';
 import { usePrefs } from '@/stores/prefs';
@@ -58,6 +58,7 @@ export default function Settings() {
   const [recoveryOpen, setRecoveryOpen] = useState(false);
   const hasCode = useHasRecoveryCode();
   const [busy, setBusy] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const currentGym = useGym(draft.home_gym_id);
 
@@ -345,14 +346,22 @@ export default function Settings() {
         <FillButton
           label="Sign out"
           icon={LogOut}
+          loading={leaving}
+          disabled={leaving}
           onPress={async () => {
+            // What can still be saved goes first; only what cannot is worth a warning.
+            setLeaving(true);
+            const left = isDemo ? 0 : await syncAll();
+            setLeaving(false);
             const ok = await confirm({
               title: 'Sign out?',
-              message: queued
-                ? `${queued} changes are not synced yet and will be lost.`
+              message: left
+                ? left === 1
+                  ? '1 change could not be saved to your account and will be lost.'
+                  : `${left} changes could not be saved to your account and will be lost.`
                 : undefined,
               confirmLabel: 'Sign out',
-              destructive: queued > 0,
+              destructive: left > 0,
             });
             if (ok) await signOut();
           }}

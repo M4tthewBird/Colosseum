@@ -7,7 +7,7 @@ import { Header, Screen } from '@/components/Screen';
 import { SavedWorkouts } from '@/features/programs/SavedWorkouts';
 import { useActiveProgram } from '@/features/training/hooks';
 import { UpNextCard } from '@/features/training/UpNextCard';
-import { programWeek } from '@/lib/programs';
+import { programLine } from '@/lib/programs';
 
 export default function Gym() {
   const program = useActiveProgram();
@@ -15,11 +15,7 @@ export default function Gym() {
     <Screen glow="left" glowTop={-120}>
       <BackLink label="Workouts" fallback="/workouts" />
       <Header
-        above={
-          program
-            ? `${program.name} · week ${programWeek(program)} of ${program.weeks}`
-            : 'No active program'
-        }
+        above={program ? programLine(program) : 'No active program'}
         title="Gym"
         right={
           <FillButton

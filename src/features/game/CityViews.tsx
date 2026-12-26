@@ -19,6 +19,7 @@ import { Glass, GlassCard } from '@/components/Glass';
 import { ChevronLeft, Coins, Lock, Swords } from '@/components/icons';
 import { Screen } from '@/components/Screen';
 import { Segmented } from '@/components/Segmented';
+import { errorText } from '@/lib/errors';
 import { STYLE } from '@/lib/game/config';
 import {
   GEAR_SLOTS,
@@ -104,7 +105,7 @@ export function ForgeScreen() {
     if (has) {
       equip.mutate(g, {
         onSuccess: () => toast(`${g.name} on`),
-        onError: (e) => toast(e.message),
+        onError: (e) => toast(errorText(e)),
       });
       return;
     }
@@ -126,7 +127,7 @@ export function ForgeScreen() {
       { item: g, wallet },
       {
         onSuccess: () => toast(`${g.name} bought and on`),
-        onError: (e) => toast(e.message),
+        onError: (e) => toast(errorText(e)),
       },
     );
   };
@@ -349,7 +350,7 @@ export function StyleScreen() {
                     toast(`You fight as ${styleDef(sel).name}`);
                     setPicked(null);
                   },
-                  onError: (e) => toast(e.message),
+                  onError: (e) => toast(errorText(e)),
                 })
               }
             />

@@ -1,5 +1,5 @@
 import { useQueue, type QueueItem } from '@/stores/queue';
-import { flush, isRefused, retrySync, setRefusedListener, setSessionLookup, syncRow } from './sync';
+import { flush, isRefused, retrySync, setParentLookup, setRefusedListener, syncRow } from './sync';
 
 type Result = { error: { message: string } | null; status: number };
 /** Decides the answer for each request, from the ids in it. */
@@ -7,6 +7,8 @@ let answer: (ids: string[]) => Result = () => ({ error: null, status: 201 });
 const requests: string[][] = [];
 /** Every request with its table and operation, in order. */
 const mockCalls: string[] = [];
+/** Every row sent, in order. */
+const mockRows: Record<string, unknown>[] = [];
 
 jest.mock('react-native', () => ({ AppState: { addEventListener: jest.fn() } }), { virtual: true });
 jest.mock('@react-native-community/netinfo', () => ({ addEventListener: jest.fn() }), {
@@ -15,6 +17,11 @@ jest.mock('@react-native-community/netinfo', () => ({ addEventListener: jest.fn(
 jest.mock('./storage', () => ({
   isServer: false,
   safeStorage: { getItem: async () => null, setItem: async () => {}, removeItem: async () => {} },
+  lazyStorage: () => ({
+    getItem: async () => null,
+    setItem: () => {},
+    removeItem: async () => {},
+  }),
 }));
 jest.mock('./supabase', () => ({
   isDemo: false,
@@ -24,6 +31,7 @@ jest.mock('./supabase', () => ({
       upsert: async (rows: { id: string }[]) => {
         const ids = rows.map((r) => r.id);
         requests.push(ids);
+        mockRows.push(...rows);
         mockCalls.push(`${table} upsert ${ids.join(',')}`);
         return answer(ids);
       },
@@ -52,6 +60,7 @@ const refuse = (bad: string) => (ids: string[]) =>
 beforeEach(() => {
   useQueue.setState({ items: [], lastError: null });
   requests.length = 0;
+  mockRows.length = 0;
   mockCalls.length = 0;
   answer = () => ({ error: null, status: 201 });
   jest.spyOn(console, 'warn').mockImplementation(() => {});
@@ -59,7 +68,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   jest.useRealTimers();
-  setSessionLookup(() => undefined);
+  setParentLookup(() => undefined);
 });
 
 describe('isRefused', () => {
@@ -152,6 +161,50 @@ describe('flush', () => {
   });
 });
 
+describe('writes made while the queue is being sent', () => {
+  const row = (id: string, kg: number): Omit<QueueItem, 'key'> => ({
+    table: 'set_entries',
+    op: 'upsert',
+    id,
+    row: { id, weight_kg: kg },
+  });
+
+  it('a set changed while its old numbers were on the way is sent again', async () => {
+    useQueue.getState().enqueue([row('s1', 82)]);
+    let first = true;
+    answer = () => {
+      // "82" is on its way; the user goes on typing "82.5".
+      if (first) useQueue.getState().enqueue([row('s1', 82.5)]);
+      first = false;
+      return { error: null, status: 201 };
+    };
+    await flush();
+    expect(mockRows.map((r) => r.weight_kg)).toEqual([82, 82.5]);
+    expect(left()).toEqual([]);
+  });
+
+  it('the new version of a row is not blamed for what was wrong with the old one', async () => {
+    useQueue.getState().enqueue([row('s1', 5000)]);
+    let first = true;
+    answer = () => {
+      if (!first) return { error: null, status: 201 };
+      first = false;
+      useQueue.getState().enqueue([row('s1', 50)]);
+      return { error: { message: 'over the weight cap' }, status: 400 };
+    };
+    await flush();
+    expect(mockRows.map((r) => r.weight_kg)).toEqual([5000, 50]);
+    expect(left()).toEqual([]);
+    expect(useQueue.getState().lastError).toBeNull();
+  });
+
+  it('two flushes started at once send everything once', async () => {
+    useQueue.getState().enqueue([item('a'), item('b')]);
+    await Promise.all([flush(), flush()]);
+    expect(requests).toEqual([['a', 'b']]);
+  });
+});
+
 describe('syncRow', () => {
   it('stops waiting as soon as the row is refused', async () => {
     useQueue.getState().enqueue([item('bad')]);
@@ -180,7 +233,7 @@ describe('sets of a workout the server cannot see', () => {
   };
 
   it('drops them when the workout was deleted here', async () => {
-    setSessionLookup(() => null);
+    setParentLookup(() => null);
     useQueue.getState().enqueue([setOf('s1', 'w1'), setOf('s2', 'w1'), item('c')]);
     answer = needsWorkout(['s1', 's2'], 'w1');
     await flush();
@@ -189,7 +242,9 @@ describe('sets of a workout the server cannot see', () => {
   });
 
   it('sends the workout again when it is still here, then the sets', async () => {
-    setSessionLookup((id) => ({ id }));
+    setParentLookup((it) => [
+      { table: 'workout_sessions', row: { id: String(it.row?.session_id) } },
+    ]);
     useQueue.getState().enqueue([setOf('s1', 'w1')]);
     answer = needsWorkout(['s1'], 'w1');
     await flush();
@@ -205,7 +260,7 @@ describe('sets of a workout the server cannot see', () => {
   });
 
   it('leaves other refusals alone', async () => {
-    setSessionLookup(() => null);
+    setParentLookup(() => null);
     useQueue.getState().enqueue([setOf('bad', 'w1')]);
     answer = refuse('bad');
     await flush();
@@ -234,7 +289,7 @@ describe('error reports', () => {
   it('hears nothing about a set of a deleted workout that was dropped', async () => {
     const heard: string[] = [];
     setRefusedListener((it) => heard.push(it.id));
-    setSessionLookup(() => null);
+    setParentLookup(() => null);
     useQueue
       .getState()
       .enqueue([

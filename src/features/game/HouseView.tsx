@@ -12,6 +12,7 @@ import { FillButton } from '@/components/Buttons';
 import { GlassCard } from '@/components/Glass';
 import { Check, Hammer, Hourglass, Lock } from '@/components/icons';
 import { SectionHeader } from '@/components/List';
+import { errorText } from '@/lib/errors';
 import {
   formatMinutes,
   HOUSE,
@@ -75,7 +76,7 @@ export function HouseView() {
     if (ok)
       upgrade.mutate(h, {
         onSuccess: () => toast(`Your house is a ${next} now`, true),
-        onError: (e) => toast(e.message),
+        onError: (e) => toast(errorText(e)),
       });
   };
 

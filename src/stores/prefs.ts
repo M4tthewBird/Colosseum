@@ -1,10 +1,10 @@
 /** Device-only preferences, e.g. what the Arena leaderboard shows. */
 import { create } from 'zustand';
-import { createJSONStorage, persist } from 'zustand/middleware';
+import { persist } from 'zustand/middleware';
 
 import type { Equipment } from '@/data/equipmentExercises';
 import type { BarKg } from '@/lib/plates';
-import { safeStorage } from '@/lib/storage';
+import { lazyStorage } from '@/lib/storage';
 
 /** 'volume' | 'workouts' | `name:<exercise name>` (built-in) | <exercise uuid> */
 export type ArenaMetric = string;
@@ -133,7 +133,7 @@ export const usePrefs = create<PrefsState>()(
     }),
     {
       name: 'colosseum-prefs',
-      storage: createJSONStorage(() => safeStorage),
+      storage: lazyStorage(),
       version: 1,
       // Version 1: everyone gets the Together board once; they can still remove it.
       migrate: (saved, version) => {

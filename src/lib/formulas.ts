@@ -81,8 +81,10 @@ export function formatVolume(kg: number): string {
   return `${Math.round(kg)} kg`;
 }
 
-/** "97.5", "100", "62.5" */
+/** "97.5", "100", "62.5"; quarters stay exact ("41.25", one 1.25 kg plate on a machine). */
 export function formatKg(kg: number): string {
+  const quarters = Math.round(kg * 400) / 100;
+  if (Number.isInteger(quarters) && quarters % 2 !== 0) return (quarters / 4).toFixed(2);
   const r = Math.round(kg * 10) / 10;
   return Number.isInteger(r) ? String(r) : r.toFixed(1);
 }
@@ -92,7 +94,6 @@ export function roundHalf(kg: number): number {
   return Math.round(kg * 2) / 2;
 }
 
-/** Parses user input like "97,5" or "97.5". Returns null when empty or invalid. */
 /** More than any lift on record, so only a typo gets here. It would top every leaderboard. */
 export const MAX_WEIGHT_KG = 1000;
 
@@ -100,6 +101,7 @@ export function clampWeight(kg: number): number {
   return Math.min(kg, MAX_WEIGHT_KG);
 }
 
+/** Parses user input like "97,5" or "97.5". Returns null when empty or invalid. */
 export function parseNumber(input: string): number | null {
   const t = input.trim().replace(',', '.');
   if (t === '') return null;

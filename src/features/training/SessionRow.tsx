@@ -3,7 +3,8 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { ListRow } from '@/components/List';
 import { formatDuration } from '@/lib/dates';
-import { formatKg, formatVolume, volume } from '@/lib/formulas';
+import { isBodyweightLift, liftWeight } from '@/lib/bodyweight';
+import { formatVolume, volume } from '@/lib/formulas';
 import { distanceText, isCardio, paceText, sportOf } from '@/lib/cardio';
 import { formatRunTime } from '@/lib/running';
 import type { Exercise, Session } from '@/lib/types';
@@ -15,8 +16,9 @@ const DOW = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
 function bestPr(s: Session, exercises: Record<string, Exercise>): string | null {
   const prs = s.sets.filter((x) => x.is_pr).sort((a, b) => b.weight_kg - a.weight_kg);
   if (!prs[0]) return null;
-  const name = exercises[prs[0].exercise_id]?.name.split(' ')[0] ?? 'PR';
-  return `${name} ${formatKg(prs[0].weight_kg)} kg`;
+  const name = exercises[prs[0].exercise_id]?.name;
+  const kg = liftWeight(prs[0].weight_kg, isBodyweightLift(name), true);
+  return `${name?.split(' ')[0] ?? 'PR'} ${kg}`;
 }
 
 /** "5.2 km · 26:40 · 5:08 /km", "42 km · 1:24:00 · 30.0 km/h", "1500 m · 30:00 · 2:00 /100 m" */
